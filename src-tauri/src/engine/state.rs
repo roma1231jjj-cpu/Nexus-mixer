@@ -84,6 +84,9 @@ impl EngineState {
         // lock for 20+ seconds makes the whole window look frozen.
         let _starting = self.starting.lock();
         if let Some(runtime) = self.runtime.lock().as_ref() {
+            // A runtime exists, so the control flag must say running too; a
+            // previous stop/start interleaving used to leave this pair split.
+            self.start();
             return Ok(runtime.info().clone());
         }
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -112,8 +115,11 @@ impl EngineState {
             return Ok(existing.info().clone());
         }
         *guard = Some(runtime);
-        drop(guard);
+        // Publish "running" while the runtime lock is still held. Otherwise a
+        // stop can take the runtime, set running=false, and this start can then
+        // set running=true for an engine that no longer exists.
         self.start();
+        drop(guard);
         tracing::info!(
             sample_rate = info.sample_rate,
             buffer_size = info.buffer_size,
@@ -131,10 +137,16 @@ impl EngineState {
         // with "engine not running" instead of being swallowed.
         self.pads.detach();
         // Drop the runtime (and join the audio thread) without holding the
-        // lock, so a concurrent `status()` is never blocked for long.
-        let runtime = self.runtime.lock().take();
+        // lock, so a concurrent `status()` is never blocked for long. Set the
+        // flag under the same lock: a start that is opening devices must not
+        // publish running=true after this stop has taken the runtime.
+        let runtime = {
+            let mut guard = self.runtime.lock();
+            let runtime = guard.take();
+            self.stop();
+            runtime
+        };
         drop(runtime);
-        self.stop();
         tracing::info!("audio engine stopped");
     }
 

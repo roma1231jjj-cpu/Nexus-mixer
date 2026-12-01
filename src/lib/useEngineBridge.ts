@@ -244,7 +244,7 @@ function normalizeDevices(devices: AudioDevice[]): void {
     // (and VAC's capture pins) only expose 48 kHz.
     // An empty master/bus assignment means the user switched that output off.
     // Only the first run picks the Windows default for it.
-    if (!bus.deviceId && !remapCables) continue
+    if (!bus.deviceId && !allowFirstRun) continue
     if (bus.deviceId && !known.has(bus.deviceId)) continue
 
     const preferred = forceMaster
@@ -377,7 +377,6 @@ export function useEngineBridge(): void {
         if (numberedCables > 0 && numberedCables < 12 && performance.now() - bridgeStartedAt < 20_000) {
           return
         }
-        deviceSignatureValue = signature
 
         // Detect losses *before* normalization rewrites the assignments.
         const known = new Set(devices.map((device) => device.id))
@@ -409,14 +408,20 @@ export function useEngineBridge(): void {
           }
         }
 
+        let restartAccepted = true
         if (needsRestart && devices.length > 0) {
           // Keep the old missing set when the restart was throttled or another
           // restart is in flight. Clearing it here made a returned microphone
           // a one-shot event that could be lost before the graph was rebuilt.
-          if (maybeRestart(t('engine.reasonLost'))) missingDevices = new Set(lost)
+          restartAccepted = maybeRestart(t('engine.reasonLost'))
+          if (restartAccepted) missingDevices = new Set(lost)
         } else {
           missingDevices = new Set(lost)
         }
+        // Publish the signature only after the event is handled. Saving it
+        // before a throttled restart made the next poll return early with the
+        // same device list, so the saved return event was never retried.
+        if (restartAccepted) deviceSignatureValue = signature
       })
     }
 

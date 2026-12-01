@@ -923,7 +923,6 @@ impl WavWriter {
         if self.header_bytes == self.data_bytes {
             return Ok(());
         }
-        self.header_bytes = self.data_bytes;
         self.file.flush().map_err(|e| format!("flush WAV: {e}"))?;
         let file = self.file.get_mut();
         write_header(
@@ -938,6 +937,10 @@ impl WavWriter {
         file.seek(SeekFrom::Start(44 + self.data_bytes))
             .map_err(|e| format!("seek WAV: {e}"))?;
         file.sync_all().map_err(|e| format!("sync WAV: {e}"))?;
+        // Mark the header as committed only after every step succeeded. Setting
+        // it before flush/write/sync made a failed finalize look complete on
+        // the Drop retry.
+        self.header_bytes = self.data_bytes;
         Ok(())
     }
 }

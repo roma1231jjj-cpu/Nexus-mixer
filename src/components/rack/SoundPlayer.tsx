@@ -46,7 +46,7 @@ function previewDestination(): AudioNode {
 }
 
 export function getSoundMasterVolume(): number {
-  return previewGain?.gain.value ?? 1
+  return previewMaster
 }
 
 export function setSoundMasterVolume(v: number) {
@@ -72,7 +72,7 @@ export function SoundPlayer() {
   const [samples, setSamples] = useState<SoundSample[]>(() => loadSamples())
   const [padStates, setPadStates] = useState<Record<string, SoundPadState>>({})
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [masterVolume, setMasterVolume] = useState(1)
+  const [masterVolume, setMasterVolume] = useState(() => getSoundMasterVolume())
   const [dragOver, setDragOver] = useState(false)
   const [seqOpen, setSeqOpen] = useState(false)
   const [missing, setMissing] = useState<Record<string, boolean>>({})

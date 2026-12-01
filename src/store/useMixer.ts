@@ -129,6 +129,28 @@ function muteOwnedByHeld(stripId: StripId, held: MomentarySnapshot[]): boolean {
   )
 }
 
+/**
+ * Mute value underneath every currently held mute owner. A macro pressed while
+ * another one is held must remember the value from before the first overlay,
+ * not the temporary value the older macro just applied.
+ */
+function muteBaseline(
+  stripId: StripId,
+  held: MomentarySnapshot[],
+  fallback: boolean,
+): boolean {
+  for (const snap of held) {
+    const owns =
+      snap.action.type === 'panic' ||
+      (snap.action.type === 'mute' && snap.action.target === stripId)
+    if (!owns) continue
+    const before = snap.strips[stripId]?.mute
+    if (typeof before === 'boolean') return before
+  }
+  const latched = panicSnapshot?.[stripId]
+  return typeof latched === 'boolean' ? latched : fallback
+}
+
 const applyTheme = (theme: Theme) => {
   document.documentElement.dataset.theme = theme
   try {
@@ -383,20 +405,30 @@ export const useMixer = create<MixerStore>()(
             // on purpose. Remember the exact state and restore it instead.
             if (panicSnapshot) {
               // Restore only mute, so channel edits made after PANIC survive.
+              // A momentary mute/panic still held owns its channels until it is
+              // released; un-muting them here was an unexpected hot mic.
               const mutes = panicSnapshot
+              const held = [...momentarySnapshots.values()]
               set((current) => ({
                 strips: Object.fromEntries(
-                  Object.entries(current.strips).map(([key, strip]) => [
-                    key,
-                    { ...strip, mute: mutes[key as StripId] ?? strip.mute },
-                  ]),
+                  Object.entries(current.strips).map(([key, strip]) => {
+                    const stripId = key as StripId
+                    if (muteOwnedByHeld(stripId, held)) return [key, strip]
+                    return [key, { ...strip, mute: mutes[stripId] ?? strip.mute }]
+                  }),
                 ) as Record<StripId, Strip>,
               }))
               panicSnapshot = null
               return
             }
+            // Capture the value from under any held momentary mute, otherwise
+            // releasing that mute later would restore the PANIC-muted value.
+            const held = [...momentarySnapshots.values()]
             panicSnapshot = Object.fromEntries(
-              Object.entries(state.strips).map(([key, strip]) => [key, strip.mute]),
+              Object.entries(state.strips).map(([key, strip]) => [
+                key,
+                muteBaseline(key as StripId, held, strip.mute),
+              ]),
             ) as Record<StripId, boolean>
             const strips = Object.fromEntries(
               Object.entries(state.strips).map(([key, strip]) => [key, { ...strip, mute: true }]),
@@ -437,38 +469,43 @@ export const useMixer = create<MixerStore>()(
         const macro = state.macros.find((m) => m.id === id)
         if (!macro) return
         const held = [...momentarySnapshots.values()]
-        const same = held.find((snap) => sameMomentaryTarget(snap.action, macro.action))
+        const presetTargetId =
+          macro.action.type === 'preset' ? macro.action.target ?? state.selectedStripId : undefined
+        // Two different presets on one channel are one momentary layer: they
+        // must share the original baseline, then release reapplies the preset
+        // that is still held instead of leaving the newest one behind.
+        const same = held.find((snap) =>
+          macro.action.type === 'preset'
+            ? snap.action.type === 'preset' && snap.presetTargetId === presetTargetId
+            : sameMomentaryTarget(snap.action, macro.action),
+        )
         let baseStrips = same?.strips ?? state.strips
         const baseAi = same?.ai ?? state.ai
         // A second macro starts from the first macro's baseline, not from the
         // value the first macro just applied. Otherwise releasing the pair in
         // the wrong order makes the original value disappear.
         if (macro.action.type === 'panic' && !same) {
-          for (const snap of held) {
-            if (snap.action.type !== 'mute' || !snap.action.target) continue
-            const target = snap.action.target
-            baseStrips = {
-              ...baseStrips,
-              [target]: { ...baseStrips[target], mute: snap.strips[target]?.mute ?? baseStrips[target].mute },
-            }
-          }
+          baseStrips = Object.fromEntries(
+            Object.entries(baseStrips).map(([key, strip]) => [
+              key,
+              { ...strip, mute: muteBaseline(key as StripId, held, strip.mute) },
+            ]),
+          ) as Record<StripId, Strip>
         }
         if (macro.action.type === 'mute' && macro.action.target && !same) {
-          const panic = held.find((snap) => snap.action.type === 'panic')
-          if (panic) {
-            const target = macro.action.target
-            baseStrips = {
-              ...baseStrips,
-              [target]: { ...baseStrips[target], mute: panic.strips[target]?.mute ?? baseStrips[target].mute },
-            }
+          const target = macro.action.target
+          baseStrips = {
+            ...baseStrips,
+            [target]: {
+              ...baseStrips[target],
+              mute: muteBaseline(target, held, baseStrips[target].mute),
+            },
           }
         }
         const preset =
           macro.action.type === 'preset' && typeof macro.action.value === 'string'
             ? state.presets.find((item) => item.id === macro.action.value)
             : undefined
-        const presetTargetId =
-          macro.action.type === 'preset' ? macro.action.target ?? state.selectedStripId : undefined
         // A held macro behaves like a hardware button: it *activates* its
         // action, and releasing restores exactly what was there before.
         momentarySnapshots.set(id, {
@@ -499,7 +536,7 @@ export const useMixer = create<MixerStore>()(
             break
           }
           case 'preset': {
-            if (typeof action.value === 'string') get().applyPreset(action.value, action.target)
+            if (typeof action.value === 'string') get().applyPreset(action.value, presetTargetId)
             break
           }
           case 'ai': {
@@ -523,6 +560,9 @@ export const useMixer = create<MixerStore>()(
         // Restore only the fields this macro owns. A field another held macro
         // still owns must keep that macro's value, not this snapshot's.
         if (action.type === 'panic') {
+          // A latched PANIC still owns every mute: releasing this momentary
+          // press must not reveal the microphone underneath it.
+          if (panicSnapshot) return
           if (held.some((snap) => snap.action.type === 'panic')) return
           set((current) => ({
             strips: Object.fromEntries(
@@ -536,6 +576,8 @@ export const useMixer = create<MixerStore>()(
           return
         }
         if (action.type === 'mute') {
+          // Latched PANIC or another held mute keeps the channel muted.
+          if (panicSnapshot) return
           if (!action.target || muteOwnedByHeld(action.target, held)) return
           const before = snapshot.strips[action.target]
           if (!before) return
@@ -549,7 +591,26 @@ export const useMixer = create<MixerStore>()(
         }
         if (action.type === 'gain') {
           if (!action.target) return
-          if (held.some((snap) => snap.action.type === 'gain' && snap.action.target === action.target)) return
+          // Releasing the newest gain macro reveals the value of the previous
+          // one that is still held; only the last release restores the original.
+          const remaining = held.filter(
+            (snap) => snap.action.type === 'gain' && snap.action.target === action.target,
+          )
+          if (remaining.length > 0) {
+            const last = remaining[remaining.length - 1].action
+            if (last.type === 'gain' && typeof last.value === 'number') {
+              set((current) => ({
+                strips: {
+                  ...current.strips,
+                  [action.target as StripId]: {
+                    ...current.strips[action.target as StripId],
+                    gainDb: last.value as number,
+                  },
+                },
+              }))
+            }
+            return
+          }
           const before = snapshot.strips[action.target]
           if (!before) return
           set((current) => ({
@@ -587,9 +648,44 @@ export const useMixer = create<MixerStore>()(
         if (action.type === 'preset') {
           const target = snapshot.presetTargetId
           if (!target) return
-          if (held.some((snap) => snap.action.type === 'preset' && snap.presetTargetId === target)) return
           const before = snapshot.strips[target]
           if (!before) return
+          const active = held.filter(
+            (snap) =>
+              snap.action.type === 'preset' &&
+              snap.presetTargetId === target &&
+              typeof snap.action.value === 'string',
+          )
+          if (active.length > 0) {
+            // Rebuild the channel from the original baseline and replay the
+            // presets that are still held, oldest first. The last one wins, so
+            // releasing B leaves A active, and releasing A then B returns to
+            // the untouched baseline.
+            const restoreKeys = (snapshot.aiKeys ?? []).filter(
+              (key) => !active.some((snap) => snap.aiKeys?.includes(key)),
+            )
+            const beforeAi = snapshot.ai as unknown as Record<string, unknown>
+            set((current) => {
+              const strips = {
+                ...current.strips,
+                [target]: {
+                  ...current.strips[target],
+                  fx: structuredClone(before.fx),
+                  aiPresetId: before.aiPresetId,
+                },
+              }
+              if (restoreKeys.length === 0) return { strips }
+              const ai = { ...current.ai } as unknown as Record<string, unknown>
+              for (const key of restoreKeys) ai[key] = beforeAi[key]
+              return { strips, ai: ai as unknown as MixerState['ai'] }
+            })
+            for (const snap of active) {
+              if (snap.action.type === 'preset' && typeof snap.action.value === 'string') {
+                get().applyPreset(snap.action.value, target)
+              }
+            }
+            return
+          }
           const restoreAi =
             (snapshot.aiKeys?.length ?? 0) > 0 &&
             !held.some((snap) => snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0)
@@ -649,6 +745,8 @@ export const useMixer = create<MixerStore>()(
       setVcaGroups: (vcaGroups) => set({ vcaGroups }),
 
       resetAll: () => {
+        panicSnapshot = null
+        momentarySnapshots.clear()
         const fresh = makeInitialState()
         set({ ...fresh, theme: get().theme })
       },

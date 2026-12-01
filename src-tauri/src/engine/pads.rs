@@ -310,7 +310,12 @@ impl PadRenderer {
                         .enumerate()
                         .min_by_key(|(_, voice)| voice.started_at)
                     {
-                        self.voices.swap_remove(index);
+                        let mut stolen = self.voices.swap_remove(index);
+                        // finish_block() only visits voices still in the vector,
+                        // so publish the evicted voice's final state here.
+                        stolen.active = false;
+                        stolen.playing.store(false, Ordering::Relaxed);
+                        stolen.level.store(0.0_f32.to_bits(), Ordering::Relaxed);
                     }
                 }
                 self.serial += 1;
@@ -891,6 +896,37 @@ mod tests {
         let rx = bank.attach();
         drop(rx);
         assert!(bank.play("pad", PadParams::default()).is_err());
+    }
+
+    #[test]
+    fn evicted_voice_clears_playing_and_level() {
+        let bank = PadBank::new();
+        let rx = bank.attach();
+        for index in 0..=MAX_VOICES {
+            bank.load(format!("pad{index}"), 48_000, 2, stereo(&[(0.5, 0.5); 64]))
+                .unwrap();
+        }
+        let mut renderer = PadRenderer::new(rx, 48_000.0);
+        let looping = PadParams {
+            loop_play: true,
+            ..Default::default()
+        };
+        bank.play("pad0", looping).unwrap();
+        renderer.drain();
+        render_block(&mut renderer, 2);
+        assert!(bank.active().iter().any(|id| id == "pad0"));
+        assert!(bank.levels().contains_key("pad0"));
+
+        // One more voice steals the oldest one. Its control-side atomics must
+        // be cleared even though finish_block() can no longer see it.
+        for index in 1..=MAX_VOICES {
+            bank.play(&format!("pad{index}"), looping).unwrap();
+            renderer.drain();
+            render_block(&mut renderer, 1);
+        }
+        assert!(!bank.active().iter().any(|id| id == "pad0"));
+        assert!(!bank.levels().contains_key("pad0"));
+        assert_eq!(renderer.active_count(), MAX_VOICES);
     }
 
     #[test]
