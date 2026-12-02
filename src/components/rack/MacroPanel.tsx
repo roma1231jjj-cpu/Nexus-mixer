@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, Trash2, Zap } from 'lucide-react'
 import type { MacroAction } from '../../types'
 import { useMixer } from '../../store/useMixer'
@@ -46,6 +46,16 @@ export function MacroPanel() {
     releaseMacro(id)
   }
 
+  // The panel can disappear while a pad is held (tab switch, rack close):
+  // without this cleanup the momentary overlay stays latched forever.
+  useEffect(() => {
+    return () => {
+      pressedRef.current = null
+      setPressed(null)
+      useMixer.getState().releaseAllMacros()
+    }
+  }, [])
+
   return (
     <>
       <span className="section-label">Macro buttons · {macros.length}</span>
@@ -77,6 +87,10 @@ export function MacroPanel() {
               if (event.currentTarget.hasPointerCapture(event.pointerId)) {
                 event.currentTarget.releasePointerCapture(event.pointerId)
               }
+              endHold(macro.id)
+            }}
+            onLostPointerCapture={() => {
+              if (!macro.momentary) return
               endHold(macro.id)
             }}
             onPointerLeave={(event) => {

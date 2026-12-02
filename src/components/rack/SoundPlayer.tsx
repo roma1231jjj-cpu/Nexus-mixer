@@ -115,11 +115,15 @@ export function SoundPlayer() {
   useEffect(() => {
     let cancelled = false
     void (async () => {
+      const payloadMissing = new Set<string>()
       for (const sample of samplesRef.current) {
         if (buffersRef.current[sample.id]) continue
         const blob = await loadSampleBlob(sample.id)
         if (cancelled || !blob) {
-          if (!cancelled && !blob) setMissing((prev) => ({ ...prev, [sample.id]: true }))
+          if (!cancelled && !blob) {
+            payloadMissing.add(sample.id)
+            setMissing((prev) => ({ ...prev, [sample.id]: true }))
+          }
           continue
         }
         try {
@@ -138,17 +142,10 @@ export function SoundPlayer() {
         }
       }
       if (!cancelled) {
-        const broken = samplesRef.current.filter((sample) => missingIds(sample.id))
+        const broken = samplesRef.current.filter((sample) => payloadMissing.has(sample.id))
         if (broken.length > 0) notify(t('pad.missingPayloads', { n: broken.length }))
       }
     })()
-
-    function missingIds(id: string): boolean {
-      return !buffersRef.current[id] && !loadable(id)
-    }
-    function loadable(id: string): boolean {
-      return samplesRef.current.some((sample) => sample.id === id)
-    }
 
     return () => {
       cancelled = true
@@ -400,9 +397,12 @@ export function SoundPlayer() {
       analyser.fftSize = 256
       nodes.gainNode.connect(analyser)
       const meterData = new Float32Array(analyser.fftSize)
+      const thisSource = nodes.sourceNode
       const meter = window.setInterval(() => {
         const state = padStatesRef.current[sample.id]
-        if (!state?.playing || state.engine) {
+        // A newer preview replaced this voice; the stale meter and onended must
+        // not overwrite its state.
+        if (!state?.playing || state.engine || state.sourceNode !== thisSource) {
           window.clearInterval(meter)
           return
         }
@@ -414,6 +414,7 @@ export function SoundPlayer() {
 
       nodes.sourceNode.onended = () => {
         window.clearInterval(meter)
+        if (padStatesRef.current[sample.id]?.sourceNode !== thisSource) return
         setPadState(sample.id, {
           playing: false,
           sourceNode: null,

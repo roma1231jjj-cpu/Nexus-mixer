@@ -977,29 +977,17 @@ fn build_engine(
     }
 
     if outputs.is_empty() {
-        // A fresh install (or a persisted snapshot from the browser mock) may
-        // reference endpoints that do not exist on this machine. Falling back
-        // to the Windows default output keeps the engine usable; the warning
-        // is surfaced in the settings drawer.
-        match host.default_output_device() {
-            Some(device) => {
-                let name = device.name().unwrap_or_else(|_| "Windows default output".into());
-                warnings.push(format!(
-                    "ни одна шина не привязана к доступному выходу — использую «{name}» по умолчанию"
-                ));
-                outputs.push(ResolvedOutput {
-                    bus: BUS_IDS
-                        .iter()
-                        .position(|id| *id == config.clock_master)
-                        .unwrap_or(0),
-                    device,
-                    name,
-                });
-            }
-            None => bail!(
-                "не выбрано ни одного выходного устройства — назначьте устройство хотя бы одной шине A1–B2"
-            ),
-        }
+        // Empty outputs are a deliberate "all outputs off" (the UI keeps a
+        // cleared slot empty), or every assigned endpoint is missing right now.
+        // Silently opening the Windows default output made the speakers play
+        // while the UI showed every bus off, so the build fails with an
+        // explicit message instead of producing unexpected sound.
+        tracing::warn!(
+            "выходные устройства не назначены — системный вывод по умолчанию не открывается автоматически"
+        );
+        bail!(
+            "не выбрано ни одного выходного устройства (вывод по умолчанию не открывается автоматически) — назначьте устройство хотя бы одной шине A1–B2"
+        );
     }
 
     // Opening two WASAPI client streams on the same endpoint is allowed by the

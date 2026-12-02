@@ -334,6 +334,8 @@ export function useEngineBridge(): void {
     let lastRestartAt = 0
     let deviceRestartTimer: number | undefined
     let missingDevices = new Set<string>()
+    /** A device change arrived while a restart was already rebuilding the graph. */
+    let pendingDeviceRestart = false
 
     const pushSnapshot = () => {
       const state = useMixer.getState()
@@ -352,6 +354,12 @@ export function useEngineBridge(): void {
       useUi.getState().notify(t('engine.restart', { reason }))
       void restartEngine().then((result) => {
         restarting = false
+        // The skipped request must not be dropped: without a follow-up rebuild
+        // the UI shows the new device while the graph still uses the old one.
+        if (pendingDeviceRestart) {
+          pendingDeviceRestart = false
+          scheduleDeviceRestart()
+        }
         if (!result.ok) {
           useUi.getState().notify(result.error ?? t('engine.restartFailed'))
         }
@@ -434,6 +442,10 @@ export function useEngineBridge(): void {
     const scheduleDeviceRestart = () => {
       window.clearTimeout(deviceRestartTimer)
       deviceRestartTimer = window.setTimeout(() => {
+        if (restarting) {
+          pendingDeviceRestart = true
+          return
+        }
         maybeRestart(t('engine.reasonChanged'), true)
       }, 450)
     }

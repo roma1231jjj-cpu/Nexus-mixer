@@ -65,6 +65,8 @@ interface MixerActions {
   /** Momentary macros: capture the state, apply, then restore on release. */
   pressMacro: (id: string) => void
   releaseMacro: (id: string) => void
+  /** Release every currently held momentary macro (panel unmount, etc.). */
+  releaseAllMacros: () => void
 
   /** Reveal the next empty source slot and assign an input device. */
   addSource: (deviceId: string, name?: string) => StripId | null
@@ -109,6 +111,8 @@ interface MomentarySnapshot {
   presetTargetId?: StripId
   /** AI keys a preset actually changed, so release does not clobber other fields. */
   aiKeys?: string[]
+  /** The AI patch the preset applied; replayed while the hold is still active. */
+  aiPatch?: Partial<AiSettings>
 }
 
 const momentarySnapshots = new Map<string, MomentarySnapshot>()
@@ -151,6 +155,48 @@ function muteBaseline(
   return typeof latched === 'boolean' ? latched : fallback
 }
 
+/** Mutes every non-owned strip would get back when a latched PANIC ends. */
+function applyPanicRestore(
+  strips: Record<StripId, Strip>,
+  mutes: Record<StripId, boolean>,
+  held: MomentarySnapshot[],
+): Record<StripId, Strip> {
+  return Object.fromEntries(
+    Object.entries(strips).map(([key, strip]) => {
+      const stripId = key as StripId
+      if (muteOwnedByHeld(stripId, held)) return [key, strip]
+      return [key, { ...strip, mute: mutes[stripId] ?? strip.mute }]
+    }),
+  ) as Record<StripId, Strip>
+}
+
+/** A held macro that owns any global AI field. */
+function aiOwnedByHeld(held: MomentarySnapshot[]): boolean {
+  return held.some((snap) => snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0)
+}
+
+/**
+ * AI value underneath every currently held AI owner. Presets with AI settings
+ * and the AI toggle share one global object, so a second hold must remember
+ * the value from before the first overlay, not what the first one just applied.
+ */
+function aiBaseline(held: MomentarySnapshot[], fallback: MixerState['ai']): MixerState['ai'] {
+  for (const snap of held) {
+    if (snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0) return snap.ai
+  }
+  return fallback
+}
+
+/** Re-apply every still-held AI overlay, oldest first, so the last one wins. */
+function replayAiOverlays(held: MomentarySnapshot[], ai: Record<string, unknown>): Record<string, unknown> {
+  let result = ai
+  for (const snap of held) {
+    if (snap.action.type === 'ai') result = { ...result, enabled: true }
+    else if (snap.aiPatch) result = { ...result, ...snap.aiPatch }
+  }
+  return result
+}
+
 const applyTheme = (theme: Theme) => {
   document.documentElement.dataset.theme = theme
   try {
@@ -184,7 +230,19 @@ export const useMixer = create<MixerStore>()(
 
       setStrip: (id, patch) =>
         set((state) => {
-          const strips = { ...state.strips, [id]: { ...state.strips[id], ...patch } }
+          let base = state.strips
+          // While PANIC is latched the snapshot owns every mute. A manual mute
+          // edit releases it instead of punching a hole through the silence:
+          // the pre-panic state comes back (visible on every mute button),
+          // then the edit applies on top.
+          if (panicSnapshot && patch.mute !== undefined && patch.mute !== base[id].mute) {
+            const held = [...momentarySnapshots.values()]
+            if (!muteOwnedByHeld(id, held)) {
+              base = applyPanicRestore(base, panicSnapshot, held)
+              panicSnapshot = null
+            }
+          }
+          const strips = { ...base, [id]: { ...base[id], ...patch } }
           // An endpoint can only feed one capture stream; assigning it here
           // releases it from any other source instead of letting WASAPI reject
           // the duplicate at engine start.
@@ -409,15 +467,7 @@ export const useMixer = create<MixerStore>()(
               // released; un-muting them here was an unexpected hot mic.
               const mutes = panicSnapshot
               const held = [...momentarySnapshots.values()]
-              set((current) => ({
-                strips: Object.fromEntries(
-                  Object.entries(current.strips).map(([key, strip]) => {
-                    const stripId = key as StripId
-                    if (muteOwnedByHeld(stripId, held)) return [key, strip]
-                    return [key, { ...strip, mute: mutes[stripId] ?? strip.mute }]
-                  }),
-                ) as Record<StripId, Strip>,
-              }))
+              set((current) => ({ strips: applyPanicRestore(current.strips, mutes, held) }))
               panicSnapshot = null
               return
             }
@@ -480,7 +530,7 @@ export const useMixer = create<MixerStore>()(
             : sameMomentaryTarget(snap.action, macro.action),
         )
         let baseStrips = same?.strips ?? state.strips
-        const baseAi = same?.ai ?? state.ai
+        const baseAi = aiBaseline(held, state.ai)
         // A second macro starts from the first macro's baseline, not from the
         // value the first macro just applied. Otherwise releasing the pair in
         // the wrong order makes the original value disappear.
@@ -514,6 +564,7 @@ export const useMixer = create<MixerStore>()(
           action: macro.action,
           presetTargetId,
           aiKeys: preset?.ai ? Object.keys(preset.ai) : undefined,
+          aiPatch: preset?.ai ? { ...preset.ai } : undefined,
         })
         const action = macro.action
         switch (action.type) {
@@ -549,6 +600,10 @@ export const useMixer = create<MixerStore>()(
             break
           }
         }
+      },
+
+      releaseAllMacros: () => {
+        for (const id of [...momentarySnapshots.keys()]) get().releaseMacro(id)
       },
 
       releaseMacro: (id) => {
@@ -641,7 +696,7 @@ export const useMixer = create<MixerStore>()(
           return
         }
         if (action.type === 'ai') {
-          if (held.some((snap) => snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0)) return
+          if (aiOwnedByHeld(held)) return
           set((current) => ({ ai: { ...current.ai, enabled: snapshot.ai.enabled } }))
           return
         }
@@ -686,19 +741,21 @@ export const useMixer = create<MixerStore>()(
             }
             return
           }
-          const restoreAi =
-            (snapshot.aiKeys?.length ?? 0) > 0 &&
-            !held.some((snap) => snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0)
+          // Restore the keys no still-held AI owner claims, then replay the
+          // held overlays (oldest first): releasing one of two AI presets on
+          // different channels must leave the other one active, and the last
+          // release must return the global AI settings to the pre-press state.
+          const heldAiKeys = new Set(held.flatMap((snap) => snap.aiKeys ?? []))
+          const restoreKeys = (snapshot.aiKeys ?? []).filter((key) => !heldAiKeys.has(key))
           set((current) => {
             const strips = {
               ...current.strips,
               [target]: { ...current.strips[target], fx: structuredClone(before.fx), aiPresetId: before.aiPresetId },
             }
-            if (!restoreAi) return { strips }
-            const ai = { ...current.ai } as unknown as Record<string, unknown>
             const beforeAi = snapshot.ai as unknown as Record<string, unknown>
-            for (const key of snapshot.aiKeys ?? []) ai[key] = beforeAi[key]
-            return { strips, ai: ai as unknown as MixerState['ai'] }
+            const ai = { ...current.ai } as unknown as Record<string, unknown>
+            for (const key of restoreKeys) ai[key] = beforeAi[key]
+            return { strips, ai: replayAiOverlays(held, ai) as unknown as MixerState['ai'] }
           })
         }
       },
