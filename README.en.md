@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.0 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.5 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,22 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.5
+
+- **Macros cannot bypass PANIC.** Every mute change — macro, manual edit or
+  panel — goes through one validation: while a momentary macro holds a strip's
+  mute, an edit cannot punch through the PANIC overlay, and releasing the hold
+  never unmutes the channel behind the base snapshot.
+- **Keyboard holds survive panel close.** A hold is tagged with its source
+  (`panel`/`keyboard`): closing the macro panel releases only its own holds,
+  while a hotkey hold keeps working until the key is released.
+- **Device changes queue across start/stop.** Engine start/stop track a busy
+  counter: a status poll no longer reports "not running" mid-operation, and a
+  device restart deferred by a running start/stop is applied right after it.
+- **Three AI presets restore exactly.** Overlapping preset macros replay in
+  hold order: releasing the top one re-applies the remaining preset, and after
+  the last one the strip returns to its original state.
 
 ## What is new in 0.5.0
 
@@ -204,9 +220,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.1_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.1_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.1-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.5_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.5_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.5-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).
@@ -220,7 +236,7 @@ files. The layout is described in [release/README.md](release/README.md).
    physical outputs work, but the virtual buses stay unavailable.
 
 The installer puts the app into `%LOCALAPPDATA%` (or a folder of your choice).
-Auto-update is paused in 0.5.1 (see “Updates”); the portable build is always
+Auto-update is paused in 0.5.5 (see “Updates”); the portable build is always
 updated manually.
 
 ---
@@ -244,7 +260,7 @@ npm run typecheck
 npm run build
 ```
 
-Build without updater signing (current 0.5.1 mode):
+Build without updater signing (current 0.5.5 mode):
 
 ```powershell
 npx tauri build --no-bundle    # raw exe for the portable build
@@ -280,6 +296,7 @@ pitch shifter.
 
 | Version | Highlights |
 | --- | --- |
+| **0.5.5** | macro/PANIC validation, keyboard holds survive panel close, device restart queue, exact AI preset replay |
 | **0.5.0** | engine-routed pads, loss-free recorder, device and clock-drift fixes, full undo/redo |
 | **0.4.0** | bilingual UI, Nexus-Studio / Nexus-Noir / Nexus-Frost, 3 delivery formats |
 | 0.3.1 | verified end-to-end auto-update |
@@ -302,8 +319,8 @@ pitch shifter.
 A release is created by a tag:
 
 ```powershell
-git tag v0.5.0
-git push origin v0.5.0
+git tag v0.5.5
+git push origin v0.5.5
 ```
 
 Repository secrets:

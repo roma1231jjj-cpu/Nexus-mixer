@@ -10,10 +10,12 @@ import { BUS_ORDER } from '../data/defaults'
 import { UpdateSettings } from './UpdateSettings'
 import { RichText } from './RichText'
 import { useT, useLang, useLocale } from '../i18n'
+import { useAppVersion } from '../lib/useAppVersion'
 
 export function SettingsDrawer() {
   const t = useT()
   const locale = useLocale()
+  const appVersion = useAppVersion()
   const lang = useLang((s) => s.lang)
   const setLang = useLang((s) => s.setLang)
   const open = useMixer((s) => s.settingsOpen)
@@ -50,7 +52,7 @@ export function SettingsDrawer() {
           <Settings size={16} className="accent" />
           <div>
             <h2>{t('settings.title')}</h2>
-            <div className="sub">Nexus-Mixer · v0.5.3</div>
+            <div className="sub">Nexus-Mixer · v{appVersion}</div>
           </div>
           <button
             type="button"
@@ -382,7 +384,7 @@ export function SettingsDrawer() {
               <p>{t('settings.aboutText')}</p>
               <div className="about-meta">
                 <span>{t('brand.sign')}</span>
-                <span>0.5.3 · Tauri 2 · Rust</span>
+                <span>{appVersion} · Tauri 2 · Rust</span>
               </div>
               <button
                 type="button"

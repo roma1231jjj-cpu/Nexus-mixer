@@ -5,6 +5,7 @@ import { useUi } from '../store/useUi'
 import { engineBridge } from '../lib/engineBridge'
 import { startEngine, stopEngine } from '../lib/engineControl'
 import { useT, useLocale } from '../i18n'
+import { useAppVersion } from '../lib/useAppVersion'
 
 const API_LABEL: Record<string, string> = {
   'wasapi-shared': 'WASAPI shared',
@@ -16,6 +17,7 @@ const API_LABEL: Record<string, string> = {
 export function StatusBar() {
   const t = useT()
   const locale = useLocale()
+  const appVersion = useAppVersion()
   const status = useMixer((s) => s.status)
   const ai = useMixer((s) => s.ai)
   const notify = useUi((s) => s.notify)
@@ -83,7 +85,7 @@ export function StatusBar() {
       </span>
 
       <span className="status-spacer" />
-      <span className="status-signature">Nexus-Mixer 0.5.3</span>
+      <span className="status-signature">Nexus-Mixer {appVersion}</span>
     </footer>
   )
 }
