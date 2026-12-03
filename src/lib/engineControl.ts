@@ -25,6 +25,11 @@ export interface AiActionResult {
   ai?: AiStatus
 }
 
+/** Depth of in-flight start/stop/restart operations; a status poll can report `running:false` mid-flight. */
+let busyDepth = 0
+
+export const engineBusy = (): boolean => busyDepth > 0
+
 export function applyEngineStatus(status: EngineStatus): void {
   useMixer.getState().setStatus({
     running: status.running,
@@ -104,41 +109,49 @@ export async function startEngine(): Promise<EngineActionResult> {
   if (!engineBridge.available) {
     return { ok: false, error: t('engine.desktopOnly') }
   }
+  busyDepth += 1
+  try {
+    // Always publish the freshest snapshot first: `start_engine` builds the
+    // device graph from the last snapshot received by Rust.
+    await engineBridge.setMixerState(snapshotOf(useMixer.getState()))
+    // Errors travel with the call: a background status poll can no longer wipe
+    // the message before it is read.
+    const result = await engineBridge.callResult<EngineStatus>('start_engine')
+    if (!result.ok || !result.value) {
+      return { ok: false, error: result.error ?? t('engine.startFailed') }
+    }
+    const status = result.value
 
-  // Always publish the freshest snapshot first: `start_engine` builds the
-  // device graph from the last snapshot received by Rust.
-  await engineBridge.setMixerState(snapshotOf(useMixer.getState()))
-  // Errors travel with the call: a background status poll can no longer wipe
-  // the message before it is read.
-  const result = await engineBridge.callResult<EngineStatus>('start_engine')
-  if (!result.ok || !result.value) {
-    return { ok: false, error: result.error ?? t('engine.startFailed') }
+    applyEngineStatus(status)
+    const info = await refreshEngineInfo()
+    const recorder = await engineBridge.callResult<RecorderStatus>('get_recorder_status')
+    useMixer.getState().setRecorderStatus(recorder.ok ? recorder.value : null)
+    return { ok: true, status, info }
+  } finally {
+    busyDepth -= 1
   }
-  const status = result.value
-
-  applyEngineStatus(status)
-  const info = await refreshEngineInfo()
-  const recorder = await engineBridge.callResult<RecorderStatus>('get_recorder_status')
-  useMixer.getState().setRecorderStatus(recorder.ok ? recorder.value : null)
-  return { ok: true, status, info }
 }
 
 export async function stopEngine(): Promise<EngineActionResult> {
   if (!engineBridge.available) {
     return { ok: false, error: t('engine.desktopOnly') }
   }
+  busyDepth += 1
+  try {
+    const result = await engineBridge.callResult<EngineStatus>('stop_engine')
+    if (!result.ok || !result.value) {
+      return { ok: false, error: result.error ?? t('engine.stopFailed') }
+    }
+    const status = result.value
 
-  const result = await engineBridge.callResult<EngineStatus>('stop_engine')
-  if (!result.ok || !result.value) {
-    return { ok: false, error: result.error ?? t('engine.stopFailed') }
+    applyEngineStatus(status)
+    useMixer.getState().setRuntimeInfo(null)
+    useMixer.getState().setRecorderStatus(null)
+    publishMeterLevels(null)
+    return { ok: true, status }
+  } finally {
+    busyDepth -= 1
   }
-  const status = result.value
-
-  applyEngineStatus(status)
-  useMixer.getState().setRuntimeInfo(null)
-  useMixer.getState().setRecorderStatus(null)
-  publishMeterLevels(null)
-  return { ok: true, status }
 }
 
 /**
@@ -150,15 +163,19 @@ export async function restartEngine(): Promise<EngineActionResult> {
   if (!engineBridge.available) {
     return { ok: false, error: t('engine.desktopOnly') }
   }
-
-  const stopped = await engineBridge.callResult<EngineStatus>('stop_engine')
-  if (!stopped.ok) {
-    // Starting on top of a graph that refused to stop would either fail or
-    // leave two runtimes fighting for the same endpoints.
-    return { ok: false, error: stopped.error ?? t('engine.stopFailed') }
+  busyDepth += 1
+  try {
+    const stopped = await engineBridge.callResult<EngineStatus>('stop_engine')
+    if (!stopped.ok) {
+      // Starting on top of a graph that refused to stop would either fail or
+      // leave two runtimes fighting for the same endpoints.
+      return { ok: false, error: stopped.error ?? t('engine.stopFailed') }
+    }
+    useMixer.getState().setRuntimeInfo(null)
+    useMixer.getState().setRecorderStatus(null)
+    publishMeterLevels(null)
+    return await startEngine()
+  } finally {
+    busyDepth -= 1
   }
-  useMixer.getState().setRuntimeInfo(null)
-  useMixer.getState().setRecorderStatus(null)
-  publishMeterLevels(null)
-  return startEngine()
 }

@@ -35,7 +35,7 @@ export function MacroPanel() {
     if (pressedRef.current) return
     pressedRef.current = id
     setPressed(id)
-    pressMacro(id)
+    pressMacro(id, 'panel')
     notify(t('macro.holdToast', { label }))
   }
 

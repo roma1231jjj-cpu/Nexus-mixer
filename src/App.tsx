@@ -185,7 +185,7 @@ export default function App() {
             if (heldMacros.has(macro.id)) return
             heldMacros.add(macro.id)
             heldMacroCodes.set(event.code || event.key.toLowerCase(), macro.id)
-            useMixer.getState().pressMacro(macro.id)
+            useMixer.getState().pressMacro(macro.id, 'keyboard')
           } else {
             runMacro(macro.id)
           }

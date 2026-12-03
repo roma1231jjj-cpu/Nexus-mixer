@@ -6,7 +6,7 @@ import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import type { AudioDevice, BusId, StripId } from '../types'
 import { engineBridge, snapshotOf } from './engineBridge'
-import { applyAiStatus, applyEngineStatus, refreshEngineInfo, restartEngine } from './engineControl'
+import { applyAiStatus, applyEngineStatus, engineBusy, refreshEngineInfo, restartEngine } from './engineControl'
 
 /**
  * Point persisted browser-mock ids (`in:mic-usb`, `out:speakers`, …) at real
@@ -346,7 +346,12 @@ export function useEngineBridge(): void {
     const maybeRestart = (reason: string, force = false): boolean => {
       if (restarting || cancelled) return false
       const state = useMixer.getState()
-      if (!state.status.running) return true
+      if (!state.status.running) {
+        // A start/stop is in flight: the restart is queued, not dropped, and
+        // runs once the engine is running again.
+        if (engineBusy()) pendingDeviceRestart = true
+        return true
+      }
       const now = performance.now()
       if (!force && now - lastRestartAt < 15_000) return false
       lastRestartAt = now
@@ -442,8 +447,14 @@ export function useEngineBridge(): void {
     const scheduleDeviceRestart = () => {
       window.clearTimeout(deviceRestartTimer)
       deviceRestartTimer = window.setTimeout(() => {
-        if (restarting) {
+        if (restarting || engineBusy()) {
           pendingDeviceRestart = true
+          return
+        }
+        if (!useMixer.getState().status.running) {
+          // The engine stopped for good while the change was pending; the next
+          // start builds its graph from the already-pushed snapshot.
+          pendingDeviceRestart = false
           return
         }
         maybeRestart(t('engine.reasonChanged'), true)
@@ -464,7 +475,9 @@ export function useEngineBridge(): void {
       const nextDevicePlan = devicePlanSignature(state)
       if (nextDevicePlan !== devicePlan) {
         devicePlan = nextDevicePlan
-        if (state.status.running) scheduleDeviceRestart()
+        // A change arriving during a start/stop must still be queued: the
+        // status poll can report running:false while the graph is rebuilding.
+        if (state.status.running || engineBusy()) scheduleDeviceRestart()
       }
 
       if (state.engine !== previous.engine) {
@@ -501,6 +514,13 @@ export function useEngineBridge(): void {
       void engineBridge.getStatus().then((status) => {
         if (!status || cancelled) return
         applyEngineStatus(status)
+
+        // A device change queued while the engine was starting applies as soon
+        // as the engine is running again, independently of who started it.
+        if (status.running && pendingDeviceRestart && !restarting) {
+          pendingDeviceRestart = false
+          scheduleDeviceRestart()
+        }
 
         // Watchdog: a running engine must keep advancing the frame counter.
         if (status.running) {

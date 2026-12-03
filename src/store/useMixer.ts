@@ -63,7 +63,7 @@ interface MixerActions {
   removeMacro: (id: string) => void
   runMacro: (id: string) => void
   /** Momentary macros: capture the state, apply, then restore on release. */
-  pressMacro: (id: string) => void
+  pressMacro: (id: string, source: MacroHoldSource) => void
   releaseMacro: (id: string) => void
   /** Release every currently held momentary macro (panel unmount, etc.). */
   releaseAllMacros: () => void
@@ -80,6 +80,8 @@ interface MixerActions {
   vcaRename: (groupId: string, name: string) => void
   setVcaGroups: (groups: VcaGroup[]) => void
 }
+
+export type MacroHoldSource = 'panel' | 'keyboard'
 
 export type MixerStore = MixerState & MixerActions
 
@@ -104,6 +106,8 @@ let panicSnapshot: Record<StripId, boolean> | null = null
 
 /** Per-macro state captured while a momentary macro is held. */
 interface MomentarySnapshot {
+  /** Who pressed the hold; the panel cleanup may only release its own holds. */
+  source: MacroHoldSource
   strips: Record<StripId, Strip>
   ai: MixerState['ai']
   action: MacroAction
@@ -237,10 +241,14 @@ export const useMixer = create<MixerStore>()(
           // then the edit applies on top.
           if (panicSnapshot && patch.mute !== undefined && patch.mute !== base[id].mute) {
             const held = [...momentarySnapshots.values()]
-            if (!muteOwnedByHeld(id, held)) {
-              base = applyPanicRestore(base, panicSnapshot, held)
-              panicSnapshot = null
+            if (muteOwnedByHeld(id, held)) {
+              // A held momentary owns this mute while PANIC is latched: a
+              // manual edit must not punch a hole through the overlay, and
+              // releasing the hold must not leave the channel unmuted.
+              return withSoloFlag(base)
             }
+            base = applyPanicRestore(base, panicSnapshot, held)
+            panicSnapshot = null
           }
           const strips = { ...base, [id]: { ...base[id], ...patch } }
           // An endpoint can only feed one capture stream; assigning it here
@@ -489,7 +497,9 @@ export const useMixer = create<MixerStore>()(
           case 'mute': {
             if (!action.target) return
             const strip = state.strips[action.target]
-            set({ strips: { ...state.strips, [action.target]: { ...strip, mute: !strip.mute } } })
+            // Manual-equivalent mute edits must go through setStrip: while
+            // PANIC is latched it restores the pre-panic state and unlatches.
+            get().setStrip(action.target, { mute: !strip.mute })
             break
           }
           case 'route': {
@@ -513,7 +523,7 @@ export const useMixer = create<MixerStore>()(
         }
       },
 
-      pressMacro: (id) => {
+      pressMacro: (id, source) => {
         if (momentarySnapshots.has(id)) return
         const state = get()
         const macro = state.macros.find((m) => m.id === id)
@@ -559,6 +569,7 @@ export const useMixer = create<MixerStore>()(
         // A held macro behaves like a hardware button: it *activates* its
         // action, and releasing restores exactly what was there before.
         momentarySnapshots.set(id, {
+          source,
           strips: baseStrips,
           ai: baseAi,
           action: macro.action,
@@ -603,7 +614,10 @@ export const useMixer = create<MixerStore>()(
       },
 
       releaseAllMacros: () => {
-        for (const id of [...momentarySnapshots.keys()]) get().releaseMacro(id)
+        for (const [id, snap] of [...momentarySnapshots]) {
+          if (snap.source !== 'panel') continue
+          get().releaseMacro(id)
+        }
       },
 
       releaseMacro: (id) => {
@@ -739,6 +753,10 @@ export const useMixer = create<MixerStore>()(
                 get().applyPreset(snap.action.value, target)
               }
             }
+            // applyPreset clobbers the global AI with the last reapplied
+            // preset; the still-held overlays (oldest first) decide what the
+            // global AI actually is, so replay them on top.
+            set((current) => ({ ai: replayAiOverlays(held, { ...current.ai }) as unknown as MixerState['ai'] }))
             return
           }
           // Restore the keys no still-held AI owner claims, then replay the
