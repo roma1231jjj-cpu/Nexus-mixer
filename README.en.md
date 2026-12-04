@@ -71,6 +71,10 @@ device selectors and modal surfaces are rebuilt for each skin.
 
 ## What is new in 0.5.6
 
+- **Nexus-Studio is distinct from Noir.** The theme got its own tokens — warm matte
+  graphite #121110 with amber #d9893d: before that Studio fell back to the dark Noir
+  tokens and the two themes looked like twins. Studio screenshots re-shot from the
+  release build.
 - **Design system v2.** Amber accent everywhere (#E8A33D on near-black #0B0C0E,
   #9A650D on warm light #F6F4EF); the signature "AI violet" #8B5CF6 is gone from
   all themes, including the spectrum analyzer.
