@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.7 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.8 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,25 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.8
+
+- **Auto-update is back.** The 0.5.7 release shipped without latest.json, so the
+  update channel went silent. release.ps1 now builds and uploads the manifest
+  itself, then re-reads the published release the way the updater does: every
+  asset present, version and signature matching.
+- **The build no longer trips over lucide-react.** The dependency was removed
+  long ago but stayed in the chunk map, breaking `npm run build` on a clean
+  machine.
+- **A macro held from two sides stays held.** Keyboard + mouse on one momentary
+  macro used to fight each other: releasing the mouse unmuted the channel while
+  the key was still down. Holds now stack.
+- **PANIC got stubborn.** Restarting the app with PANIC latched no longer loses
+  the original mute state; scenes and undo apply as a whole even for a channel
+  under a momentary mute. Scene import validates the format before saving.
+- **Small things:** the browser build shows the real version, a `?theme=`
+  preview no longer overwrites your choice, the default among same-named devices
+  is picked by WASAPI endpoint id instead of name.
 
 ## What is new in 0.5.7
 
@@ -218,12 +237,10 @@ sidecar — it is optional for the built-in voices.
 ### Updates
 
 - Update check on launch and manually: **Settings → Updates**.
-- **0.5.1 is built without updater artifacts:** the Tauri Updater private key
-  is unavailable, so `latest.json` cannot be signed. Updating 0.5.0 → 0.5.1 is
-  manual — install 0.5.1 over the old version.
-- When the owner restores `TAURI_SIGNING_PRIVATE_KEY`, rebuild NSIS and publish
-  a signed `latest.json`; the public key in `src-tauri/tauri.conf.json` still
-  matches existing installs.
+- **0.5.8 restores auto-update:** the release ships with a signed `latest.json`,
+  and release.ps1 re-reads the published release to verify every asset landed.
+  Updating 0.5.7 → 0.5.8 works normally; older versions (0.5.1–0.5.6, built
+  without the manifest) update manually.
 
 ### More
 
@@ -247,9 +264,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.7_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.7_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.7-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.8_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.8_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.8-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).
@@ -263,8 +280,8 @@ files. The layout is described in [release/README.md](release/README.md).
    physical outputs work, but the virtual buses stay unavailable.
 
 The installer puts the app into `%LOCALAPPDATA%` (or a folder of your choice).
-Auto-update stays paused in 0.5.7 (see “Updates”); the portable build is always
-updated manually.
+Since 0.5.8 auto-update works again: releases ship with a signed latest.json
+(see “Updates”). The portable build is always updated manually.
 
 ---
 
@@ -287,7 +304,7 @@ npm run typecheck
 npm run build
 ```
 
-Build without updater signing (current 0.5.7 mode):
+Build without updater signing:
 
 ```powershell
 npx tauri build --no-bundle    # raw exe for the portable build
@@ -336,17 +353,18 @@ pitch shifter.
 
 | Workflow | What it does |
 | --- | --- |
-| [`ci.yml`](docs/workflows/ci.yml) | typecheck + Vite build + Rust tests |
-| [`release.yml`](docs/workflows/release.yml) | NSIS, signing, GitHub Release, `latest.json` |
+| [`ci.yml`](docs/workflows/ci.yml) | typecheck + Vite build + vitest + Rust tests |
+| [`release.yml`](docs/workflows/release.yml) | manual fallback template: NSIS, signing, GitHub Release, `latest.json` |
 
-> GitHub refuses to upload `.github/workflows/*` with a token that lacks the
-> `workflow` scope. The files live in [`docs/workflows`](docs/workflows) and are ready
-> to be moved to `.github/workflows` once the token has that scope.
+Releases are built by the local `scripts/release.ps1` (it owns the signing key,
+portable zip and latest.json). The workflow files live in `docs/workflows` as
+templates: uploading to `.github/workflows` requires a token with the `workflow`
+scope, without which the push is rejected.
 
 A release is created by a tag:
 
 ```powershell
-git tag v0.5.7
+git tag v0.5.8
 git push origin v0.5.7
 ```
 

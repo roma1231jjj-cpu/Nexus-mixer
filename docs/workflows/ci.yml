@@ -36,6 +36,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm test
       - name: Engine tests
         working-directory: src-tauri
         run: cargo test --all-targets

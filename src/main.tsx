@@ -20,10 +20,9 @@ import './styles/lang.css'
 // keeps theme previews and screenshots deterministic.
 const requestedTheme = new URLSearchParams(window.location.search).get('theme')
 if (requestedTheme === 'studio' || requestedTheme === 'light' || requestedTheme === 'dark') {
-  // Deterministic preview: update runtime state and the DOM, but do not write
-  // the preview theme back into the user's persisted settings.
+  // Deterministic preview: touch the DOM only. Writing the store would persist
+  // the preview theme into the user's saved settings.
   document.documentElement.dataset.theme = requestedTheme
-  useMixer.setState({ theme: requestedTheme })
 } else {
   document.documentElement.dataset.theme = useMixer.getState().theme
 }

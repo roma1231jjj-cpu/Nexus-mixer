@@ -43,7 +43,7 @@ export function MacroPanel() {
     if (pressedRef.current !== id) return
     pressedRef.current = null
     setPressed(null)
-    releaseMacro(id)
+    releaseMacro(id, 'panel')
   }
 
   // The panel can disappear while a pad is held (tab switch, rack close):

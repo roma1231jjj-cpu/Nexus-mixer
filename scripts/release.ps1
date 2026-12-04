@@ -29,6 +29,13 @@ $token = $env:GITHUB_TOKEN
 if (-not $token) { throw "GITHUB_TOKEN is not set." }
 if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "TAURI_SIGNING_PRIVATE_KEY is not set." }
 
+# A release where package.json, tauri.conf.json and Cargo.toml disagree ships a
+# broken updater: the app compares its own version against latest.json.
+$tauriConf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+if ($tauriConf.version -ne $version) { throw "version mismatch: package.json $version vs tauri.conf.json $($tauriConf.version)" }
+$cargo = Get-Content src-tauri/Cargo.toml -Raw
+if ($cargo -notmatch "(?m)^version\s*=\s*`"$([regex]::Escape($version))`"") { throw "version mismatch: src-tauri/Cargo.toml does not declare $version" }
+
 $nsisDir = Join-Path $root "src-tauri/target/release/bundle/nsis"
 $installer = Join-Path $nsisDir "Nexus-Mixer_${version}_x64-setup.exe"
 $signature = "$installer.sig"
@@ -141,3 +148,14 @@ foreach ($asset in $assets) {
 
 Write-Host "Release published: https://github.com/$repo/releases/tag/$tag" -ForegroundColor Green
 Write-Host "Updater manifest: https://github.com/$repo/releases/latest/download/latest.json"
+
+# The whole point of 0.5.7's post-mortem: never trust that the uploads landed.
+# Re-read the release and the manifest exactly as the updater would.
+$published = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers
+$expectedNames = @($installer, $signature, $latestPath, $portableExe, $portable) | ForEach-Object { Split-Path $_ -Leaf }
+$missing = @($expectedNames | Where-Object { $name = $_; -not (@($published.assets) | Where-Object { $_.name -eq $name }) })
+if ($missing.Count -gt 0) { throw "release is missing assets: $($missing -join ', ')" }
+$manifest = Invoke-RestMethod -Method Get -Uri "https://github.com/$repo/releases/download/$tag/latest.json"
+if ($manifest.version -ne $version) { throw "latest.json advertises version $($manifest.version), expected $version" }
+if (-not $manifest.platforms."windows-x86_64".signature) { throw "latest.json has no windows-x86_64 signature" }
+Write-Host "Verified: all assets present, latest.json points at $version with a signature." -ForegroundColor Green

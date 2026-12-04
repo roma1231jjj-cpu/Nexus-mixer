@@ -210,10 +210,10 @@ export default function App() {
       if (!id) return
       heldMacroCodes.delete(event.code || event.key.toLowerCase())
       heldMacros.delete(id)
-      useMixer.getState().releaseMacro(id)
+      useMixer.getState().releaseMacro(id, 'keyboard')
     }
     const releaseAll = () => {
-      for (const id of heldMacros) useMixer.getState().releaseMacro(id)
+      for (const id of heldMacros) useMixer.getState().releaseMacro(id, 'keyboard')
       heldMacros.clear()
       heldMacroCodes.clear()
     }

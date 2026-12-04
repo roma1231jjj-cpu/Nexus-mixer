@@ -1,0 +1,208 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useMixer } from '../store/useMixer'
+import { captureSnapshot, validateSceneSnapshot, type SceneSnapshot } from '../lib/sceneSnapshot'
+
+type Store = ReturnType<typeof useMixer.getState>
+
+const state = (): Store => useMixer.getState()
+beforeEach(() => {
+  localStorage.clear()
+  state().resetAll()
+})
+
+function addMomentaryMute(target: 'hw1' | 'hw2'): string {
+  state().addMacro()
+  const macros = state().macros
+  const id = macros[macros.length - 1].id
+  state().updateMacro(id, {
+    momentary: true,
+    label: 'TEST',
+    action: { type: 'mute', target },
+  })
+  return id
+}
+
+describe('momentary macro held by two sources', () => {
+  it('stays held until every source releases, in any order', () => {
+    const id = addMomentaryMute('hw1')
+
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    // Mouse joins the keyboard hold; the second press must not reset the baseline.
+    state().pressMacro(id, 'panel')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    // The old bug: the mouse release deleted the single snapshot while the
+    // key was still down, unmuting a live microphone.
+    state().releaseMacro(id, 'panel')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+
+  it('is not unmuted when the panel unmounts during a keyboard hold', () => {
+    const id = addMomentaryMute('hw1')
+    state().pressMacro(id, 'keyboard')
+    state().pressMacro(id, 'panel')
+    state().releaseAllMacros()
+    expect(state().strips.hw1.mute).toBe(true)
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+})
+
+describe('two momentary macros on one channel', () => {
+  it('restores the original value in both release orders', () => {
+    const a = addMomentaryMute('hw1')
+    const b = addMomentaryMute('hw1')
+
+    state().pressMacro(a, 'keyboard')
+    state().pressMacro(b, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().releaseMacro(b, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+    state().releaseMacro(a, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+
+    // Reverse order: release the older hold first.
+    state().pressMacro(a, 'keyboard')
+    state().pressMacro(b, 'keyboard')
+    state().releaseMacro(a, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+    state().releaseMacro(b, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+})
+
+describe('PANIC intersected with scenes and undo', () => {
+  it('a scene patch applies its non-mute fields while a momentary mute owns the channel', () => {
+    state().runMacro('macro-mute-all') // latch PANIC
+    expect(state().strips.hw1.mute).toBe(true)
+
+    const id = addMomentaryMute('hw1')
+    state().pressMacro(id, 'keyboard')
+
+    // A scene (and equally an undo) restoring mute + gain must not lose the
+    // gain just because the mute change is rejected by the held overlay.
+    state().setStrip('hw1', { mute: false, gainDb: -30 })
+    expect(state().strips.hw1.gainDb).toBe(-30)
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().runMacro('macro-mute-all') // release PANIC
+    expect(state().strips.hw1.mute).toBe(false)
+    expect(state().strips.hw1.gainDb).toBe(-30)
+  })
+
+  it('a mute edit without a held owner unlatches PANIC and restores the baseline', () => {
+    state().setStrip('hw1', { mute: false, gainDb: -7 })
+    state().runMacro('macro-mute-all')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().setStrip('hw1', { mute: false, gainDb: -12 })
+    expect(state().strips.hw1.mute).toBe(false)
+    expect(state().strips.hw1.gainDb).toBe(-12)
+
+    state().runMacro('macro-mute-all') // latch PANIC again
+    state().runMacro('macro-mute-all') // release: baseline must come back
+    expect(state().strips.hw1.mute).toBe(false)
+    expect(state().strips.hw1.gainDb).toBe(-12)
+  })
+
+  it('a manual mute edit cannot punch through a held momentary while PANIC is latched', () => {
+    const id = addMomentaryMute('hw1')
+    state().pressMacro(id, 'keyboard')
+    state().runMacro('macro-mute-all')
+
+    state().setStrip('hw1', { mute: false })
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().runMacro('macro-mute-all')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+})
+
+describe('PANIC snapshot survives a restart', () => {
+  it('restores pre-panic mutes in a freshly imported store', async () => {
+    state().setStrip('hw1', { mute: false })
+    state().setStrip('hw2', { mute: true })
+    state().runMacro('macro-mute-all')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    expect(localStorage.getItem('nexus-mixer.panic-snapshot')).not.toBeNull()
+
+    vi.resetModules()
+    const fresh = (await import('../store/useMixer')) as typeof import('../store/useMixer')
+    // Closing the app mid-PANIC persists muted channels but loses the memory
+    // snapshot; the fresh store must still be able to undo the PANIC.
+    fresh.useMixer.getState().runMacro('macro-mute-all')
+    expect(fresh.useMixer.getState().strips.hw1.mute).toBe(false)
+    expect(fresh.useMixer.getState().strips.hw2.mute).toBe(true)
+    expect(localStorage.getItem('nexus-mixer.panic-snapshot')).toBeNull()
+  })
+})
+
+describe('scene import validation', () => {
+  const validStrip = {
+    gainDb: 0,
+    pan: 0,
+    mute: false,
+    solo: false,
+    mono: false,
+    phase: false,
+    voiceTiltDb: 0,
+    fx: {},
+    routing: { A1: { on: true, levelDb: -3 } },
+  }
+
+  it('accepts a structurally complete snapshot', () => {
+    const snap = {
+      id: 'scene-x',
+      name: 'Test',
+      savedAt: new Date().toISOString(),
+      strips: { hw1: validStrip },
+      buses: { A1: { gainDb: 0, mute: false, mono: false, dim: false, fx: {} } },
+    }
+    const parsed = validateSceneSnapshot(snap)
+    expect(parsed.name).toBe('Test')
+    expect(parsed.strips.hw1.mute).toBe(false)
+  })
+
+  it('rejects half-written JSON that still has strips/buses', () => {
+    const broken = {
+      name: 'Broken',
+      strips: { hw1: { gainDb: 0, mute: false } },
+      buses: { A1: { gainDb: 'loud', fx: null } },
+    }
+    expect(() => validateSceneSnapshot(broken)).toThrow()
+    expect(() => validateSceneSnapshot({ strips: {} })).toThrow()
+    expect(() => validateSceneSnapshot(null)).toThrow()
+    expect(() => validateSceneSnapshot({ strips: { hw1: validStrip } })).toThrow()
+  })
+
+  it('regenerates id and savedAt for hand-made scenes', () => {
+    const parsed = validateSceneSnapshot({
+      name: 'Hand',
+      strips: { hw1: validStrip },
+      buses: {},
+    })
+    expect(parsed.id).toMatch(/^scene-/)
+    expect(typeof parsed.savedAt).toBe('string')
+  })
+
+  it('round-trips a captured snapshot through validation', () => {
+    state().setStrip('hw1', { gainDb: -20, mute: true })
+    const snap: SceneSnapshot = captureSnapshot('Round trip', useMixer.getState())
+    const parsed = validateSceneSnapshot(JSON.parse(JSON.stringify(snap)))
+    expect(parsed.strips.hw1.gainDb).toBe(-20)
+    expect(parsed.strips.hw1.mute).toBe(true)
+  })
+})

@@ -64,7 +64,7 @@ interface MixerActions {
   runMacro: (id: string) => void
   /** Momentary macros: capture the state, apply, then restore on release. */
   pressMacro: (id: string, source: MacroHoldSource) => void
-  releaseMacro: (id: string) => void
+  releaseMacro: (id: string, source: MacroHoldSource) => void
   /** Release every currently held momentary macro (panel unmount, etc.). */
   releaseAllMacros: () => void
 
@@ -102,12 +102,35 @@ const LEGACY_COLORS: Record<string, string> = {
 const migrateColor = (color: string): string => LEGACY_COLORS[color.toLowerCase()] ?? color
 
 /** Mute states captured before a PANIC press, restored by the next press. */
-let panicSnapshot: Record<StripId, boolean> | null = null
+const PANIC_SNAPSHOT_KEY = 'nexus-mixer.panic-snapshot'
+
+/** Survives restarts: closing the app mid-PANIC must not orphan the mutes. */
+function storePanicSnapshot(mutes: Record<StripId, boolean> | null): void {
+  try {
+    if (mutes) localStorage.setItem(PANIC_SNAPSHOT_KEY, JSON.stringify(mutes))
+    else localStorage.removeItem(PANIC_SNAPSHOT_KEY)
+  } catch {
+    /* storage may be unavailable (private mode) */
+  }
+}
+
+function readPanicSnapshot(): Record<StripId, boolean> | null {
+  try {
+    const raw = localStorage.getItem(PANIC_SNAPSHOT_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' ? (parsed as Record<StripId, boolean>) : null
+  } catch {
+    return null
+  }
+}
+
+let panicSnapshot = readPanicSnapshot()
 
 /** Per-macro state captured while a momentary macro is held. */
 interface MomentarySnapshot {
-  /** Who pressed the hold; the panel cleanup may only release its own holds. */
-  source: MacroHoldSource
+  /** Sources currently holding this macro; release only clears its own. */
+  sources: Set<MacroHoldSource>
   strips: Record<StripId, Strip>
   ai: MixerState['ai']
   action: MacroAction
@@ -232,9 +255,10 @@ export const useMixer = create<MixerStore>()(
         set({ theme })
       },
 
-      setStrip: (id, patch) =>
+      setStrip: (id, patchRaw) =>
         set((state) => {
           let base = state.strips
+          let patch = patchRaw
           // While PANIC is latched the snapshot owns every mute. A manual mute
           // edit releases it instead of punching a hole through the silence:
           // the pre-panic state comes back (visible on every mute button),
@@ -242,13 +266,19 @@ export const useMixer = create<MixerStore>()(
           if (panicSnapshot && patch.mute !== undefined && patch.mute !== base[id].mute) {
             const held = [...momentarySnapshots.values()]
             if (muteOwnedByHeld(id, held)) {
-              // A held momentary owns this mute while PANIC is latched: a
-              // manual edit must not punch a hole through the overlay, and
-              // releasing the hold must not leave the channel unmuted.
-              return withSoloFlag(base)
+              // A held momentary owns this mute while PANIC is latched: the
+              // mute change is dropped, but the rest of the patch (a scene or
+              // undo restoring gain, name, …) must still apply.
+              const { mute: _owned, ...rest } = patch
+              if (Object.keys(rest).length === 0) return withSoloFlag(base)
+              patch = rest
+            } else {
+              // The pre-panic state comes back (visible on every mute button),
+              // then the edit applies on top.
+              base = applyPanicRestore(base, panicSnapshot, held)
+              panicSnapshot = null
+              storePanicSnapshot(null)
             }
-            base = applyPanicRestore(base, panicSnapshot, held)
-            panicSnapshot = null
           }
           const strips = { ...base, [id]: { ...base[id], ...patch } }
           // An endpoint can only feed one capture stream; assigning it here
@@ -477,6 +507,7 @@ export const useMixer = create<MixerStore>()(
               const held = [...momentarySnapshots.values()]
               set((current) => ({ strips: applyPanicRestore(current.strips, mutes, held) }))
               panicSnapshot = null
+              storePanicSnapshot(null)
               return
             }
             // Capture the value from under any held momentary mute, otherwise
@@ -488,6 +519,7 @@ export const useMixer = create<MixerStore>()(
                 muteBaseline(key as StripId, held, strip.mute),
               ]),
             ) as Record<StripId, boolean>
+            storePanicSnapshot(panicSnapshot)
             const strips = Object.fromEntries(
               Object.entries(state.strips).map(([key, strip]) => [key, { ...strip, mute: true }]),
             ) as Record<StripId, Strip>
@@ -524,7 +556,14 @@ export const useMixer = create<MixerStore>()(
       },
 
       pressMacro: (id, source) => {
-        if (momentarySnapshots.has(id)) return
+        const existing = momentarySnapshots.get(id)
+        if (existing) {
+          // A second source (keyboard + mouse) joins the same hold instead of
+          // starting a competing overlay: the baseline stays shared, and the
+          // macro must stay held until every source released it.
+          existing.sources.add(source)
+          return
+        }
         const state = get()
         const macro = state.macros.find((m) => m.id === id)
         if (!macro) return
@@ -569,7 +608,7 @@ export const useMixer = create<MixerStore>()(
         // A held macro behaves like a hardware button: it *activates* its
         // action, and releasing restores exactly what was there before.
         momentarySnapshots.set(id, {
-          source,
+          sources: new Set<MacroHoldSource>([source]),
           strips: baseStrips,
           ai: baseAi,
           action: macro.action,
@@ -615,14 +654,21 @@ export const useMixer = create<MixerStore>()(
 
       releaseAllMacros: () => {
         for (const [id, snap] of [...momentarySnapshots]) {
-          if (snap.source !== 'panel') continue
-          get().releaseMacro(id)
+          if (!snap.sources.has('panel')) continue
+          get().releaseMacro(id, 'panel')
         }
       },
 
-      releaseMacro: (id) => {
+      releaseMacro: (id, source) => {
         const snapshot = momentarySnapshots.get(id)
         if (!snapshot) return
+        if (!snapshot.sources.has(source)) return
+        // Another source still holds this macro: drop only this source's
+        // hold. The overlay and its baseline stay alive until the last one.
+        if (snapshot.sources.size > 1) {
+          snapshot.sources.delete(source)
+          return
+        }
         momentarySnapshots.delete(id)
         const held = [...momentarySnapshots.values()]
         const action = snapshot.action
@@ -821,6 +867,7 @@ export const useMixer = create<MixerStore>()(
 
       resetAll: () => {
         panicSnapshot = null
+        storePanicSnapshot(null)
         momentarySnapshots.clear()
         const fresh = makeInitialState()
         set({ ...fresh, theme: get().theme })

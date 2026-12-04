@@ -109,6 +109,74 @@ export function captureSnapshot(name: string, state: MixerStore): SceneSnapshot 
   }
 }
 
+/* ───────────────────── validation ──────────────────── */
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
+
+const isRouting = (value: unknown): boolean => {
+  if (!isRecord(value)) return false
+  return Object.values(value).every(
+    (route) => isRecord(route) && typeof route.on === 'boolean' && isFiniteNumber(route.levelDb),
+  )
+}
+
+const isStripEntry = (value: unknown): boolean =>
+  isRecord(value) &&
+  isFiniteNumber(value.gainDb) &&
+  isFiniteNumber(value.pan) &&
+  typeof value.mute === 'boolean' &&
+  typeof value.solo === 'boolean' &&
+  typeof value.mono === 'boolean' &&
+  typeof value.phase === 'boolean' &&
+  isFiniteNumber(value.voiceTiltDb) &&
+  isRecord(value.fx) &&
+  isRouting(value.routing)
+
+const isBusEntry = (value: unknown): boolean =>
+  isRecord(value) &&
+  isFiniteNumber(value.gainDb) &&
+  typeof value.mute === 'boolean' &&
+  typeof value.mono === 'boolean' &&
+  typeof value.dim === 'boolean' &&
+  isRecord(value.fx)
+
+/**
+ * Accepts only a structurally complete snapshot: every captured strip and bus
+ * must carry its full numeric/boolean field set. Half-written JSON throws here
+ * instead of surviving an import and blowing up later, mid-apply.
+ */
+export function validateSceneSnapshot(value: unknown): SceneSnapshot {
+  if (!isRecord(value)) throw new Error('scene is not an object')
+  if (!isRecord(value.strips) || !isRecord(value.buses)) throw new Error('scene lacks strips/buses')
+  if (typeof value.name !== 'string') throw new Error('scene lacks a name')
+  const strips = Object.values(value.strips)
+  const buses = Object.values(value.buses)
+  if (!strips.some(isStripEntry) && !buses.some(isBusEntry)) {
+    throw new Error('scene has no valid strip or bus')
+  }
+  if (!strips.every(isStripEntry)) throw new Error('scene has a broken strip')
+  if (!buses.every(isBusEntry)) throw new Error('scene has a broken bus')
+  return {
+    id: typeof value.id === 'string' && value.id ? value.id : `scene-${Date.now().toString(36)}`,
+    name: value.name,
+    savedAt: typeof value.savedAt === 'string' ? value.savedAt : new Date().toISOString(),
+    strips: value.strips as SceneSnapshot['strips'],
+    buses: value.buses as SceneSnapshot['buses'],
+    masterEq: isRecord(value.masterEq) ? (value.masterEq as unknown as SceneSnapshot['masterEq']) : undefined,
+    masterEqEnabled: typeof value.masterEqEnabled === 'boolean' ? value.masterEqEnabled : undefined,
+    masterGainDb: isFiniteNumber(value.masterGainDb) ? value.masterGainDb : undefined,
+    vcaGroups: Array.isArray(value.vcaGroups) ? (value.vcaGroups as SceneSnapshot['vcaGroups']) : undefined,
+    names: isRecord(value.names) ? (value.names as SceneSnapshot['names']) : undefined,
+    devices: isRecord(value.devices) ? (value.devices as SceneSnapshot['devices']) : undefined,
+    engine: isRecord(value.engine) ? (value.engine as unknown as SceneSnapshot['engine']) : undefined,
+    ai: isRecord(value.ai) ? (value.ai as unknown as SceneSnapshot['ai']) : undefined,
+  }
+}
+
 /* ──────────────────── apply ──────────────────── */
 
 export function applySnapshot(

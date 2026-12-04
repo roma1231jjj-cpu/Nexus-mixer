@@ -12,7 +12,7 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × АутSquad** · v0.5.7 · Windows 10/11 x64 · интерфейс на русском и английском
+> **Nexus × АутSquad** · v0.5.8 · Windows 10/11 x64 · интерфейс на русском и английском
 
 Три темы в английском интерфейсе:
 
@@ -68,6 +68,23 @@ WASAPI, VAC, dB, Hz), пути к файлам и имена устройств 
 фейдеры, метры, селекторы устройств и модальные окна.
 
 ---
+
+## Что нового в 0.5.8
+
+- **Автообновление снова работает.** В 0.5.7 в релиз забыли положить latest.json —
+  канал обновлений молчал. Теперь release.ps1 сам собирает и загружает manifest,
+  а после публикации перечитывает релиз глазами обновлятора: все файлы на месте,
+  версия и подпись совпадают.
+- **Сборка больше не падает на lucide-react.** Зависимость давно удалена, а в
+  chunk-разбивке осталась — `npm run build` ломался на чистой машине.
+- **Макрос, зажатый с двух сторон, держится до последнего.** Клавиатура + мышь на
+  одном momentary-макросе раньше конфликтовали: отпускание мыши снимало mute,
+  пока палец на клавише. Теперь удержания складываются.
+- **PANIC стал упрямее.** Перезапуск приложения с включённым PANIC больше не
+  теряет исходное состояние mute, а сцена и Undo применяются целиком — даже если
+  канал под momentary-мутом. Импорт сцены проверяет формат до сохранения.
+- **Мелочи:** версия в браузере честная, preview темы не переписывает ваш выбор,
+  default среди одноимённых устройств определяется по endpoint id, а не по имени.
 
 ## Что нового в 0.5.7
 
@@ -258,12 +275,10 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 ### Обновление
 
 - Проверка обновлений при запуске и вручную: **Настройки → Обновления**.
-- **0.5.1 собрана без updater-артефактов:** приватный ключ Tauri Updater
-  недоступен, поэтому подписать `latest.json` нельзя. Автообновление с 0.5.0
-  на 0.5.1 не сработает — установите 0.5.1 вручную поверх старой версии.
-- Когда владелец вернёт `TAURI_SIGNING_PRIVATE_KEY`, достаточно пересобрать
-  NSIS и опубликовать подписанный `latest.json`; публичный ключ в
-  `src-tauri/tauri.conf.json` уже соответствует старым установкам.
+- **0.5.8 возвращает автообновление:** релиз публикуется с подписанным
+  `latest.json`, а release.ps1 после загрузки перечитывает релиз и проверяет
+  наличие всех ассетов. Обновления с 0.5.7 на 0.5.8 ставятся штатно;
+  более старые версии (0.5.1–0.5.6, собранные без manifest) обновляются вручную.
 
 ### Ещё
 
@@ -287,9 +302,9 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 
 | Формат | Файл | Для чего |
 | --- | --- | --- |
-| Установщик | `Nexus-Mixer_0.5.7_x64-setup.exe` | обычная установка |
-| Одиночный portable | `Nexus-Mixer_0.5.7_x64-portable.exe` | запуск без установки |
-| Portable-архив | `Nexus-Mixer-0.5.7-portable.zip` | portable `.exe` + README |
+| Установщик | `Nexus-Mixer_0.5.8_x64-setup.exe` | обычная установка |
+| Одиночный portable | `Nexus-Mixer_0.5.8_x64-portable.exe` | запуск без установки |
+| Portable-архив | `Nexus-Mixer-0.5.8-portable.zip` | portable `.exe` + README |
 
 Внутри проекта артефакты складываются в `release/vX.Y.Z/` и не смешиваются с
 рабочими файлами. Структура описана в [release/README.md](release/README.md).
@@ -303,8 +318,8 @@ Nexus-Mixer встаёт между микрофоном, приложениям
    Без него физические выходы работают, но виртуальные шины будут недоступны.
 
 Установщик ставит приложение в `%LOCALAPPDATA%` (или выбранную папку).
-В 0.5.7 автообновление по-прежнему приостановлено (см. раздел «Обновление»);
-portable-сборка обновляется вручную.
+С 0.5.8 автообновление снова работает: релизы публикуются с подписанным
+latest.json (см. раздел «Обновление»). Portable-сборка обновляется вручную.
 
 ---
 
@@ -326,7 +341,7 @@ npm run typecheck
 npm run build
 ```
 
-Сборка без updater-подписи (текущий режим 0.5.7):
+Сборка без updater-подписи:
 
 ```powershell
 npx tauri build --no-bundle    # raw exe для portable
@@ -374,18 +389,17 @@ cargo test --all-targets
 
 | Workflow | Что делает |
 | --- | --- |
-| [`ci.yml`](docs/workflows/ci.yml) | typecheck + Vite build + Rust tests |
-| [`release.yml`](docs/workflows/release.yml) | NSIS, подпись, GitHub Release, `latest.json` |
+| [`ci.yml`](docs/workflows/ci.yml) | typecheck + Vite build + vitest + Rust tests |
+| [`release.yml`](docs/workflows/release.yml) | шаблон ручного fallback: NSIS, подпись, GitHub Release, `latest.json` |
 
-> GitHub ограничивает загрузку `.github/workflows/*` токеном без scope `workflow`.
-> Файлы лежат в [`docs/workflows`](docs/workflows) и готовы к переносу в
-> `.github/workflows` после выдачи токену этого scope.
-
-Релиз создаётся тегом:
+Релизы собирает локальный `scripts/release.ps1` (владеет ключом подписи,
+portable-архивом и latest.json). Файлы workflow лежат в `docs/workflows` как
+шаблоны: загрузка в `.github/workflows` требует токен со scope `workflow`,
+а без него пуш отклоняется. Релиз создаётся тегом:
 
 ```powershell
-git tag v0.5.7
-git push origin v0.5.7
+git tag v0.5.8
+git push origin v0.5.8
 ```
 
 Секреты репозитория:
@@ -421,7 +435,7 @@ src-tauri/
 
 docs/screenshots/         снимки интерфейса RU и EN
 release/vX.Y.Z/           installer + portable exe + zip + latest.json
-docs/workflows/           CI and signed release recipes
+.github/workflows/        CI and signed release recipes
 tools/ai-sidecar/         optional Python RVC sidecar
 docs/                     architecture, AI, driver, roadmap
 ```
@@ -447,7 +461,7 @@ WASAPI input → strip gain/pan → gate → compressor → EQ
 - [Виртуальный драйвер](docs/DRIVER.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Changelog](CHANGELOG.md)
-- [Release workflow](docs/workflows/release.yml)
+- [Release workflow](.github/workflows/release.yml)
 - [Лицензия](LICENSE)
 - [Безопасность](SECURITY.md)
 

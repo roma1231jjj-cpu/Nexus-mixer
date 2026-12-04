@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 
-const FALLBACK = '0.5.5'
+// Injected by vite.config.ts from package.json, so the browser fallback always
+// matches the version of the build that ships it.
+declare const __APP_VERSION__: string
+
+const FALLBACK = __APP_VERSION__
 
 let cached: string | null = null
 
@@ -17,7 +21,7 @@ export function useAppVersion(): string {
         }
       })
       .catch(() => {
-        // Browser build (vite dev) has no Tauri API; keep the fallback.
+        // Browser build (vite dev) has no Tauri API; keep the build version.
       })
   }, [])
   return version

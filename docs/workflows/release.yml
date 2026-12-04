@@ -1,9 +1,11 @@
 name: Release
 
+# TEMPLATE: this file lives in docs/workflows because pushing to
+# .github/workflows needs a token with the `workflow` scope. Releases are
+# built and published locally by scripts/release.ps1 (it owns the signing
+# key, portable zip and latest.json); moving this file live would race that
+# release for the same assets, so the tag trigger should stay off there.
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
     inputs:
       tag:

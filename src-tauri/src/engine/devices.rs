@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
+use cpal::platform::{WasapiDevice, WasapiHost};
 use cpal::traits::{DeviceTrait, HostTrait};
 
 use super::model::{AudioDeviceInfo, DeviceKind, EngineApi};
@@ -125,7 +126,7 @@ pub fn match_name(names: &[String], raw: &str) -> Option<usize> {
     })
 }
 
-fn input_info(device: &cpal::Device, id: String, is_default: bool) -> Option<AudioDeviceInfo> {
+fn input_info(device: &WasapiDevice, id: String, is_default: bool) -> Option<AudioDeviceInfo> {
     let name = device.name().ok()?;
     let config = device.default_input_config().ok();
     Some(AudioDeviceInfo {
@@ -140,7 +141,7 @@ fn input_info(device: &cpal::Device, id: String, is_default: bool) -> Option<Aud
     })
 }
 
-fn output_info(device: &cpal::Device, id: String, is_default: bool) -> Option<AudioDeviceInfo> {
+fn output_info(device: &WasapiDevice, id: String, is_default: bool) -> Option<AudioDeviceInfo> {
     let name = device.name().ok()?;
     let config = device.default_output_config().ok();
     Some(AudioDeviceInfo {
@@ -175,9 +176,13 @@ fn kind_of(name: &str, render: bool) -> DeviceKind {
 /// Errors from individual devices are ignored on purpose: one broken driver
 /// must not hide the rest of the list.
 pub fn enumerate() -> Result<Vec<AudioDeviceInfo>> {
-    let host = cpal::default_host();
-    let default_input = host.default_input_device().and_then(|d| d.name().ok());
-    let default_output = host.default_output_device().and_then(|d| d.name().ok());
+    // The concrete WASAPI host, not the platform-erased one: `WasapiDevice`
+    // compares by endpoint id (`GetId`), so this survives two units sharing
+    // one friendly name — the default is whichever endpoint Windows picked,
+    // never "the first device with that name".
+    let host = WasapiHost::new()?;
+    let default_input: Option<WasapiDevice> = host.default_input_device();
+    let default_output: Option<WasapiDevice> = host.default_output_device();
 
     let mut devices: BTreeMap<String, AudioDeviceInfo> = BTreeMap::new();
     let mut input_ids = NameIds::default();
@@ -188,10 +193,8 @@ pub fn enumerate() -> Result<Vec<AudioDeviceInfo>> {
             let Ok(name) = device.name() else {
                 continue;
             };
-            let (id, occurrence) = input_ids.assign(&name);
-            // Only the endpoint that kept the bare id can be the Windows
-            // default: identical names further down the list are other units.
-            let is_default = occurrence == 1 && default_input.as_deref() == Some(name.as_str());
+            let (id, _occurrence) = input_ids.assign(&name);
+            let is_default = default_input.as_ref().is_some_and(|d| *d == device);
             if let Some(info) = input_info(&device, format!("in:{id}"), is_default) {
                 devices.insert(info.id.clone(), info);
             }
@@ -203,8 +206,8 @@ pub fn enumerate() -> Result<Vec<AudioDeviceInfo>> {
             let Ok(name) = device.name() else {
                 continue;
             };
-            let (id, occurrence) = output_ids.assign(&name);
-            let is_default = occurrence == 1 && default_output.as_deref() == Some(name.as_str());
+            let (id, _occurrence) = output_ids.assign(&name);
+            let is_default = default_output.as_ref().is_some_and(|d| *d == device);
             if let Some(info) = output_info(&device, format!("out:{id}"), is_default) {
                 devices.insert(info.id.clone(), info);
             }

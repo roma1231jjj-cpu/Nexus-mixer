@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Camera, Download, Trash2, Upload } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'
-import { captureSnapshot, applySnapshot, loadScenes, saveScenes, deleteScene, type SceneSnapshot } from '../../lib/sceneSnapshot'
+import { captureSnapshot, applySnapshot, loadScenes, saveScenes, deleteScene, validateSceneSnapshot, type SceneSnapshot } from '../../lib/sceneSnapshot'
 import { useT, useLocale } from '../../i18n'
 
 export function ScenePanel() {
@@ -78,11 +78,11 @@ export function ScenePanel() {
       if (!file) return
       try {
         const text = await file.text()
-        const snap = JSON.parse(text) as SceneSnapshot
-        if (!snap.strips || !snap.buses) throw new Error('Invalid format')
+        const snap = validateSceneSnapshot(JSON.parse(text))
         const updated = [...scenes, snap]
         setScenes(updated)
-        saveScenes(updated)
+        // A refused write must not pretend the scene was imported.
+        if (!saveScenes(updated)) notify(t('scene.saveFailed'))
         notify(t('scene.imported', { name: snap.name }))
       } catch {
         notify(t('scene.badFile'))
@@ -94,7 +94,7 @@ export function ScenePanel() {
   const handleDelete = (id: string) => {
     const updated = deleteScene(scenes, id)
     setScenes(updated)
-    saveScenes(updated)
+    if (!saveScenes(updated)) notify(t('scene.saveFailed'))
   }
 
   return (
@@ -116,7 +116,7 @@ export function ScenePanel() {
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') handleCapture() }}
           />
-          <button type="button" className="btn primary small" onClick={handleCapture} disabled={!name.trim() && scenes.length < 99}>
+          <button type="button" className="btn primary small" onClick={handleCapture} disabled={scenes.length >= 99}>
             <Camera size={12} /> {t('scene.capture')}
           </button>
           <button type="button" className="btn small" onClick={handleImport} title={t('scene.importTip')}>
