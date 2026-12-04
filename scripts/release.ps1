@@ -112,6 +112,7 @@ $headers = @{
 
 # Create the release once. If it already exists, reuse it and upload missing assets.
 $release = $null
+$release = $null
 try {
   $release = Invoke-RestMethod -Method Get -Uri "https://api.github.com/repos/$repo/releases/tags/$tag" -Headers $headers
 } catch {
@@ -131,7 +132,7 @@ try {
   Write-Host "Created release $tag" -ForegroundColor Green
 }
 
-$assets = @($installer, $signature, $latestPath, $portableExe, $portable)
+$assets = @($installer, $signature, $latestPath, $portableExe, $portable, (Join-Path $releaseDir "SHA256SUMS.txt"))
 
 foreach ($asset in $assets) {
   $name = Split-Path $asset -Leaf
@@ -140,8 +141,10 @@ foreach ($asset in $assets) {
     Write-Host "Asset already exists: $name" -ForegroundColor DarkGray
     continue
   }
-  $uploadBase = ($release.upload_url -replace '\{.*$', '')
-  $uploadUrl = "$uploadBase?name=$([Uri]::EscapeDataString($name))"
+# PS 5.1's -replace choked on this template once already; Split is boring and
+# reliable. upload_url looks like .../assets{?name,label}.
+$uploadBase = ($release.upload_url.Split('{'))[0]
+$uploadUrl = "$uploadBase?name=$([Uri]::EscapeDataString($name))"
   Write-Host "Uploading $name..." -ForegroundColor Cyan
   Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $headers -ContentType "application/octet-stream" -InFile $asset | Out-Null
 }
