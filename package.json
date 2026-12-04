@@ -1,7 +1,7 @@
 {
   "name": "nexus-mixer",
   "private": true,
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Nexus-Mixer — virtual audio mixer with AI voice presets. Nexus × АутSquad",
   "type": "module",
   "scripts": {

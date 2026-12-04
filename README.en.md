@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.6 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.7 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,15 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.7
+
+- **The Studio fix actually ships in the binaries.** The 0.5.6 release files were
+  built before commit 87e147d, so the Nexus-Studio tokens (warm matte graphite
+  #121110 with amber #d9893d) never lived in the installer or the portable build —
+  Studio still fell back to the dark Noir tokens there. In 0.5.7 the binaries are
+  rebuilt with the fix; the theme code did not change after 87e147d, and the README
+  screenshots were already shot from a correct build.
 
 ## What is new in 0.5.6
 
@@ -238,9 +247,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.6_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.6_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.6-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.7_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.7_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.7-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).
@@ -254,7 +263,7 @@ files. The layout is described in [release/README.md](release/README.md).
    physical outputs work, but the virtual buses stay unavailable.
 
 The installer puts the app into `%LOCALAPPDATA%` (or a folder of your choice).
-Auto-update stays paused in 0.5.6 (see “Updates”); the portable build is always
+Auto-update stays paused in 0.5.7 (see “Updates”); the portable build is always
 updated manually.
 
 ---
@@ -278,7 +287,7 @@ npm run typecheck
 npm run build
 ```
 
-Build without updater signing (current 0.5.6 mode):
+Build without updater signing (current 0.5.7 mode):
 
 ```powershell
 npx tauri build --no-bundle    # raw exe for the portable build
@@ -337,8 +346,8 @@ pitch shifter.
 A release is created by a tag:
 
 ```powershell
-git tag v0.5.6
-git push origin v0.5.6
+git tag v0.5.7
+git push origin v0.5.7
 ```
 
 Repository secrets:
