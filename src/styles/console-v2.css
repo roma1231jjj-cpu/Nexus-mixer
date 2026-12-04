@@ -142,6 +142,69 @@
   --aurora-3: transparent;
 }
 
+/* Studio: the original matte instrument surface — warm graphite, no glass.
+   Kept separate from Noir so the two dark themes stay distinguishable. */
+:root[data-theme='studio'] {
+  color-scheme: dark;
+
+  --bg: #121110;
+  --bg-2: #141312;
+  --panel: #1a1917;
+  --panel-strong: #201e1c;
+  --panel-solid: #262320;
+  --panel-inset: #0d0c0b;
+  --deck: var(--panel);
+
+  --stroke: #322e29;
+  --stroke-soft: #262320;
+  --stroke-strong: #45403a;
+
+  --text: #ece9e2;
+  --text-dim: #b0aa9e;
+  --muted: #b0aa9e;
+  --faint: #7d7669;
+
+  --accent: #d9893d;
+  --accent-bright: #eda45b;
+  --accent-deep: #b8712a;
+  --accent-soft: rgba(217, 137, 61, 0.13);
+  --accent-glow: transparent;
+  --accent-contrast: #1a0f04;
+
+  --blue: #7f9db3;
+  --good: #6faa72;
+  --good-glow: transparent;
+  --warn: #d3a04b;
+  --bad: #cf6b5c;
+  --bad-deep: #94402f;
+
+  --track: rgba(236, 233, 226, 0.08);
+  --track-strong: rgba(236, 233, 226, 0.16);
+  --highlight: rgba(255, 255, 255, 0.04);
+  --hairline: #242220;
+  --grid-line: rgba(255, 255, 255, 0.035);
+  --rim: none;
+  --rim-deep: none;
+
+  --shadow: none;
+  --shadow-soft: none;
+  --shadow-glow: none;
+  --backdrop: none;
+  --glass-edge: none;
+  --glass-veil: none;
+  --sheen: none;
+  --card-glow: none;
+
+  --fader-slot: #0b0a09;
+  --fader-cap-a: #e9e6df;
+  --fader-cap-b: #c9c5bc;
+  --fader-cap-line: rgba(0, 0, 0, 0.45);
+
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+}
+
 html,
 body,
 #root {
