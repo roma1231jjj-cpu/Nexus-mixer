@@ -31,7 +31,7 @@ export function SpectrumAnalyzer({
   height = 60,
   active = true,
   barCount = 48,
-  color = '#a855f7',
+  color = 'var(--accent)',
   source = { kind: 'bus', index: 0 },
 }: SpectrumAnalyzerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -54,7 +54,7 @@ export function SpectrumAnalyzer({
       const match = value.match(/^var\((--[\w-]+)\)$/)
       if (!match) return value
       const token = getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim()
-      return token || '#7c6cff'
+      return token || '#e8a33d'
     }
     const barColor = resolveColor(color)
 

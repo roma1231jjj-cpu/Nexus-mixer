@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cable, RefreshCw, ShieldCheck, X } from 'lucide-react'
+import { Cable, RefreshCw, ShieldCheck, X } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { BUS_ORDER } from '../data/defaults'

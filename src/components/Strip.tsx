@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { Mic, Music2, Globe, Monitor, Gamepad2, AudioLines } from 'lucide-react'
+import { Mic, Music2, Globe, Monitor, Gamepad2, AudioLines } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { STRIP_ORDER } from '../data/defaults'

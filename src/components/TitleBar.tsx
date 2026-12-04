@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { VolumeX } from 'lucide-react'
+import { VolumeX } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { windowControls, type WindowAction } from '../lib/window'

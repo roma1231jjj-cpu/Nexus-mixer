@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Activity, AudioWaveform, Flame, Gauge, Scissors, SlidersHorizontal, Sparkles, Save } from 'lucide-react'
+import { Activity, AudioWaveform, Flame, Gauge, Scissors, SlidersHorizontal, Sparkles, Save } from '../../ui/icons'
 import type { BusId, Strip } from '../../types'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'

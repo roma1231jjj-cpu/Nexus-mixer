@@ -1,4 +1,4 @@
-import { Layers, Plus } from 'lucide-react'
+import { Layers, Plus } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { STRIP_ORDER } from '../../data/defaults'
 import { VcaGroupStrip } from './VcaGroupStrip'

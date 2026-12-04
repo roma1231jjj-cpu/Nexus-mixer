@@ -1,4 +1,4 @@
-import { Waves } from 'lucide-react'
+import { Waves } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { Knob } from '../controls/Knob'
 import { Switch } from '../controls/Switch'

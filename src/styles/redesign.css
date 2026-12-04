@@ -18,11 +18,11 @@
   --text-dim: #b4bed0;
   --muted: #7d879c;
   --faint: #556075;
-  --accent: #7c6cff;
+  --accent: #e8a33d;
   --accent-bright: #a397ff;
   --accent-deep: #4f3fd0;
   --accent-soft: rgba(124, 108, 255, 0.14);
-  --accent-glow: rgba(124, 108, 255, 0.34);
+  --accent-glow: transparent;
   --blue: #38c8ff;
   --good: #35d6a0;
   --good-glow: rgba(53, 214, 160, 0.32);
@@ -40,7 +40,7 @@
   --aurora-3: rgba(236, 72, 153, 0.055);
   --track: rgba(148, 163, 184, 0.12);
   --track-strong: rgba(148, 163, 184, 0.22);
-  --brand-gradient: linear-gradient(135deg, #b4a8ff 0%, #7c6cff 52%, #38c8ff 100%);
+  --brand-gradient: #e8a33d;
   --glow-spread: 0px;
 }
 
@@ -60,7 +60,7 @@
   --muted: #657089;
   --faint: #95a0b4;
   --accent: #5b4bd6;
-  --accent-bright: #7260e8;
+  --accent-bright: #f2b14e;
   --accent-deep: #3d2fb0;
   --accent-soft: rgba(91, 75, 214, 0.1);
   --accent-glow: rgba(91, 75, 214, 0.22);
@@ -81,7 +81,7 @@
   --aurora-3: rgba(207, 52, 80, 0.02);
   --track: rgba(15, 23, 42, 0.09);
   --track-strong: rgba(15, 23, 42, 0.18);
-  --brand-gradient: linear-gradient(135deg, #7260e8, #4b38c9 60%, #0b7c94);
+  --brand-gradient: #9a650d;
   --glow-spread: 0px;
 }
 
@@ -609,7 +609,7 @@ body {
   width: 34px;
   height: 14px;
   border-radius: 7px;
-  background: linear-gradient(180deg, #f6f3ff, #cfc7e8);
+  background: #edeef0;
   border: 1px solid color-mix(in srgb, var(--text) 32%, transparent);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
   cursor: ns-resize;
@@ -1008,7 +1008,7 @@ body {
   width: 32px;
   height: 12px;
   border-radius: 6px;
-  background: linear-gradient(180deg, #f6f3ff, #cfc7e8);
+  background: #edeef0;
   border: 1px solid color-mix(in srgb, var(--text) 32%, transparent);
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
   cursor: ns-resize;
@@ -1045,12 +1045,12 @@ body {
   width: 12px;
   height: 18px;
   border-radius: 4px;
-  background: linear-gradient(180deg, #f4f6fb, #c7cfdf);
+  background: #edeef0;
   border-color: rgba(255, 255, 255, 0.4);
 }
 
 :root[data-theme='light'] .hfader-thumb {
-  background: linear-gradient(180deg, #ffffff, #d7deec);
+  background: #ffffff;
   border-color: rgba(15, 23, 42, 0.2);
   box-shadow: 0 1px 5px rgba(30, 45, 80, 0.18);
 }

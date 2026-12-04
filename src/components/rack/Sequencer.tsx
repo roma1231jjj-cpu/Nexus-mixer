@@ -1,5 +1,5 @@
 import { Fragment, useState, useEffect, useRef } from 'react'
-import { Play, Square, Music } from 'lucide-react'
+import { Play, Square, Music } from '../../ui/icons'
 import { StepSequencerState, createSequencer, toggleStep, STEPS } from '../../lib/sequencer'
 import { loadSequencerPattern, saveSequencerPattern } from '../../lib/soundBank'
 import { useT } from '../../i18n'

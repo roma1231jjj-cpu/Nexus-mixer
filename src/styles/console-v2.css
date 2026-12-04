@@ -6,19 +6,19 @@
    ========================================================================== */
 
 :root {
-  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'Cascadia Mono', 'Cascadia Code', 'Consolas', ui-monospace, monospace;
+  --font-ui: 'Golos Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'Consolas', ui-monospace, monospace;
 
   --titlebar-h: 58px;
   --toolbar-h: 58px;
   --statusbar-h: 34px;
   --rack-w: 1120px;
 
-  --radius-xs: 3px;
-  --radius-sm: 5px;
-  --radius-md: 7px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
 
   --console-max: 2120px;
   --card-gap: 14px;
@@ -28,47 +28,47 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #0d0f11;
-  --bg-2: #121518;
-  --panel: #1c2126;
-  --panel-strong: #252b31;
-  --panel-solid: #282e34;
-  --panel-inset: #090b0d;
+  --bg: #0b0c0e;
+  --bg-2: #0b0c0e;
+  --panel: #121417;
+  --panel-strong: #191c20;
+  --panel-solid: #20242a;
+  --panel-inset: #08090a;
   --deck: var(--panel);
 
-  --stroke: rgba(245, 239, 229, 0.16);
-  --stroke-soft: rgba(245, 239, 229, 0.09);
-  --stroke-strong: rgba(245, 239, 229, 0.3);
+  --stroke: #2a2f36;
+  --stroke-soft: #1f2328;
+  --stroke-strong: #3a414b;
 
-  --text: #f5f2ec;
-  --text-dim: #d2ccc1;
-  --muted: #a7a095;
-  --faint: #7f786e;
+  --text: #edeef0;
+  --text-dim: #a0a7b0;
+  --muted: #a0a7b0;
+  --faint: #6e7681;
 
-  --accent: #e6a45d;
-  --accent-bright: #f2b977;
-  --accent-deep: #b46b28;
-  --accent-soft: rgba(226, 160, 90, 0.15);
-  --accent-glow: rgba(226, 160, 90, 0.25);
-  --accent-contrast: #1b1006;
+  --accent: #e8a33d;
+  --accent-bright: #f2b14e;
+  --accent-deep: #ce8e2c;
+  --accent-soft: rgba(232, 163, 61, 0.12);
+  --accent-glow: transparent;
+  --accent-contrast: #17130a;
 
-  --blue: #93adc2;
-  --good: #9bc09d;
-  --good-glow: rgba(155, 192, 157, 0.2);
-  --warn: #e0b665;
-  --bad: #df8474;
-  --bad-deep: #9d4b3d;
+  --blue: #548af7;
+  --good: #40a85b;
+  --good-glow: transparent;
+  --warn: #e8a33d;
+  --bad: #e5534b;
+  --bad-deep: #b53c35;
 
-  --track: rgba(242, 235, 224, 0.1);
-  --track-strong: rgba(242, 235, 224, 0.2);
-  --highlight: rgba(255, 255, 255, 0.055);
-  --hairline: rgba(242, 235, 224, 0.09);
-  --grid-line: rgba(242, 235, 224, 0.045);
-  --rim: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  --rim-deep: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --track: rgba(237, 238, 240, 0.08);
+  --track-strong: rgba(237, 238, 240, 0.16);
+  --highlight: rgba(255, 255, 255, 0.03);
+  --hairline: #1f2328;
+  --grid-line: transparent;
+  --rim: none;
+  --rim-deep: none;
 
-  --shadow: 0 40px 100px -45px rgba(0, 0, 0, 0.95);
-  --shadow-soft: 0 1px 0 rgba(255, 255, 255, 0.035);
+  --shadow: none;
+  --shadow-soft: none;
   --shadow-glow: none;
   --backdrop: none;
   --glass-edge: none;
@@ -76,9 +76,9 @@
   --sheen: none;
   --card-glow: none;
 
-  --fader-slot: #060708;
-  --fader-cap-a: #f2eee6;
-  --fader-cap-b: #cbc5ba;
+  --fader-slot: #08090a;
+  --fader-cap-a: #edeef0;
+  --fader-cap-b: #a0a7b0;
   --fader-cap-line: rgba(0, 0, 0, 0.5);
 
   --aurora-1: transparent;
@@ -89,52 +89,52 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg: #dcd6cc;
-  --bg-2: #e8e2d8;
-  --panel: #f8f4ec;
-  --panel-strong: #fffdf8;
-  --panel-solid: #fffdf8;
-  --panel-inset: #d8d1c6;
+  --bg: #f6f4ef;
+  --bg-2: #f6f4ef;
+  --panel: #fcfaf6;
+  --panel-strong: #ffffff;
+  --panel-solid: #ffffff;
+  --panel-inset: #ece7dd;
   --deck: var(--panel);
 
-  --stroke: rgba(34, 29, 22, 0.28);
-  --stroke-soft: rgba(34, 29, 22, 0.16);
-  --stroke-strong: rgba(34, 29, 22, 0.46);
+  --stroke: #d9d3c6;
+  --stroke-soft: #e8e3d8;
+  --stroke-strong: #bfb8a8;
 
-  --text: #17140f;
-  --text-dim: #3c372f;
-  --muted: #5d564b;
-  --faint: #847b6e;
+  --text: #201e19;
+  --text-dim: #5c584e;
+  --muted: #5c584e;
+  --faint: #8a8578;
 
-  --accent: #9f5a18;
-  --accent-bright: #b96c25;
-  --accent-deep: #74410e;
-  --accent-soft: rgba(159, 90, 24, 0.16);
-  --accent-glow: rgba(159, 90, 24, 0.2);
+  --accent: #9a650d;
+  --accent-bright: #845509;
+  --accent-deep: #6f4607;
+  --accent-soft: #f3e8cf;
+  --accent-glow: transparent;
   --accent-contrast: #ffffff;
 
-  --blue: #3e6078;
-  --good: #426b4a;
-  --good-glow: rgba(66, 107, 74, 0.16);
-  --warn: #815619;
-  --bad: #9b3a2d;
-  --bad-deep: #7b2e24;
+  --blue: #2e6fbe;
+  --good: #2e8a44;
+  --good-glow: transparent;
+  --warn: #9a650d;
+  --bad: #c43d36;
+  --bad-deep: #9b322c;
 
-  --track: rgba(34, 29, 22, 0.2);
-  --track-strong: rgba(34, 29, 22, 0.38);
+  --track: rgba(32, 30, 25, 0.12);
+  --track-strong: rgba(32, 30, 25, 0.24);
   --highlight: rgba(255, 255, 255, 0.95);
-  --hairline: rgba(34, 29, 22, 0.14);
-  --grid-line: rgba(34, 29, 22, 0.08);
-  --rim: inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --rim-deep: inset 0 1px 0 rgba(255, 255, 255, 1);
+  --hairline: #e8e3d8;
+  --grid-line: transparent;
+  --rim: none;
+  --rim-deep: none;
 
-  --shadow: 0 40px 100px -45px rgba(40, 32, 22, 0.45);
-  --shadow-soft: 0 1px 0 rgba(34, 29, 22, 0.05);
+  --shadow: 0 4px 16px rgba(32, 30, 25, 0.14);
+  --shadow-soft: 0 1px 2px rgba(32, 30, 25, 0.08);
   --shadow-glow: none;
 
-  --fader-slot: #b9b1a4;
-  --fader-cap-a: #fffdf7;
-  --fader-cap-b: #d0c8ba;
+  --fader-slot: #d9d3c6;
+  --fader-cap-a: #ffffff;
+  --fader-cap-b: #d9d3c6;
   --fader-cap-line: rgba(0, 0, 0, 0.32);
 
   --aurora-1: transparent;
@@ -148,23 +148,8 @@ body,
   height: 100%;
 }
 
-/* A single warm overhead light keeps the matte surface from reading as flat
-   without turning the console into a neon/gradient showpiece. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(1200px 520px at 50% -12%, rgba(230, 160, 90, 0.055), transparent 68%),
-    radial-gradient(900px 600px at 100% 110%, rgba(120, 140, 155, 0.035), transparent 70%);
-}
-
-:root[data-theme='light'] body::after {
-  background:
-    radial-gradient(1200px 520px at 50% -12%, rgba(159, 90, 24, 0.07), transparent 68%),
-    radial-gradient(900px 600px at 100% 110%, rgba(90, 75, 55, 0.04), transparent 70%);
+body {
+  background: var(--bg);
 }
 
 body {

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Camera, Download, Trash2, Upload } from 'lucide-react'
+import { Camera, Download, Trash2, Upload } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'
 import { captureSnapshot, applySnapshot, loadScenes, saveScenes, deleteScene, type SceneSnapshot } from '../../lib/sceneSnapshot'

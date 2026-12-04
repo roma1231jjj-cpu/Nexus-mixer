@@ -13,7 +13,7 @@ import './styles/theme.css'
 import './styles/guide.css'
 import './styles/studio.css'
 import './styles/console-v2.css'
-import './styles/glass.css'
+
 import './styles/lang.css'
 
 // Re-apply the persisted theme before the first paint. `?theme=studio|light|dark`

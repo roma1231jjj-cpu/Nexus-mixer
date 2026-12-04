@@ -49,9 +49,9 @@
   --muted: #8a84ae;
   --faint: #625a80;
 
-  --accent: #a855f7;
+  --accent: #e8a33d;
   --accent-bright: #d0a2ff;
-  --accent-deep: #6d28d9;
+  --accent-deep: #ce8e2c;
   --accent-soft: rgba(168, 85, 247, 0.12);
   --accent-glow: rgba(168, 85, 247, 0.35);
   --accent-contrast: #12061f;
@@ -443,7 +443,7 @@ body {
   transform: scale(0.96);
 }
 .master-mute.on {
-  background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+  background: var(--good);
   border-color: #22c55e;
   box-shadow: 0 4px 14px -4px rgba(34,197,94,0.4);
   color: #fff;

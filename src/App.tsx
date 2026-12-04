@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Check, Plus } from './ui/icons'
 import { TitleBar } from './components/TitleBar'
 import { Toolbar } from './components/Toolbar'
 import { Strip } from './components/Strip'

@@ -40,8 +40,8 @@ export const data = {
   'data.preset.ainarrator.desc': 'Глубокий мужской тембр для подкастов и озвучки.',
 
   'data.engine.noCable':
-    'Виртуальный кабель не найден — виртуальные шины работают в режиме эмуляции.',
-  'data.engine.sidecarOffline': 'Sidecar не подключён — запустите python tools/ai-sidecar/sidecar.py',
+    'Виртуальный кабель не найден: виртуальные шины работают в режиме эмуляции.',
+  'data.engine.sidecarOffline': 'Sidecar не подключён: запустите python tools/ai-sidecar/sidecar.py',
 }
 
 export type Data = typeof data

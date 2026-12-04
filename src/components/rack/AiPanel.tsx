@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cpu, Download, FolderOpen, Gauge, Plug, Power, RefreshCw, Sparkles, Waves } from 'lucide-react'
+import { Cpu, Download, FolderOpen, Gauge, Plug, Power, RefreshCw, Sparkles, Waves } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { STRIP_ORDER } from '../../data/defaults'
 import { useUi } from '../../store/useUi'

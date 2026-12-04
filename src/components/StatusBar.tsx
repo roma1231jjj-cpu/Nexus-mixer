@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Power } from 'lucide-react'
+import { Power } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { engineBridge } from '../lib/engineBridge'

@@ -16,7 +16,7 @@ import {
   Sparkles,
   Sun,
   Monitor,
-} from 'lucide-react'
+} from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { Select } from './controls/Select'
@@ -120,7 +120,7 @@ export function Toolbar() {
             ...Object.entries(grouped).flatMap(([category, items]) => [
               {
                 value: `__cat__${category}`,
-                label: `— ${CATEGORY_LABEL[category] ? t(CATEGORY_LABEL[category]) : category} —`,
+                label: `${CATEGORY_LABEL[category] ? t(CATEGORY_LABEL[category]) : category}:`,
                 disabled: true,
               },
               ...items.map((preset) => ({ value: preset.id, label: preset.name })),

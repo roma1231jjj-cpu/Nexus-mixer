@@ -1,4 +1,4 @@
-import { RefreshCw } from 'lucide-react'
+import { RefreshCw } from '../ui/icons'
 import { useUpdater } from '../store/useUpdater'
 import { useT } from '../i18n'
 

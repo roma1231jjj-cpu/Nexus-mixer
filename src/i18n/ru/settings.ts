@@ -30,7 +30,7 @@ export const settings = {
   'settings.vacActive': 'активен',
   'settings.vacMissing': 'не установлен',
   'settings.cableMissingText':
-    'Кабель не найден. Виртуальные шины работают в режиме эмуляции — звук остаётся внутри приложения.',
+    'Кабель не найден. Виртуальные шины работают в режиме эмуляции: звук остаётся внутри приложения.',
   'settings.cableWhat':
     '**Что это?** Каждый виртуальный кабель создаёт пару устройств: **Input** (куда Nexus отправляет звук) и **Output** (откуда приложения его забирают как микрофон).',
   'settings.cableActiveText': 'Виртуальный кабель активен: {names}.',
@@ -52,7 +52,7 @@ export const settings = {
 
   'settings.interface': 'Интерфейс и поведение',
   'settings.theme': 'Тема',
-  'settings.themeStudioTip': 'Матовая приборная панель — текущий дизайн',
+  'settings.themeStudioTip': 'Матовая приборная панель: текущий дизайн',
   'settings.themeDarkTip': 'Чёрное стекло и фиолетовое свечение',
   'settings.themeLightTip': 'Белое стекло и синий акцент',
   'settings.language': 'Язык интерфейса',

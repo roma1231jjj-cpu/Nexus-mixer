@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Radio, Sliders, Trash2 } from 'lucide-react'
+import { Radio, Sliders, Trash2 } from '../ui/icons'
 import { useMidiLearn } from '../lib/midiLearnContext'
 import { useMixer } from '../store/useMixer'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Mic, Plus, X } from 'lucide-react'
+import { Mic, Plus, X } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { STRIP_ORDER } from '../data/defaults'

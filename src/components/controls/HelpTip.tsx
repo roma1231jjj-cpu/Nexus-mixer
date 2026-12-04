@@ -1,5 +1,5 @@
 import {
-  Info } from 'lucide-react'
+  Info } from '../../ui/icons'
 import { useState, useRef, useEffect } from 'react'
 import { t } from '../../i18n'
 

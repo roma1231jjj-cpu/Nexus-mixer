@@ -1,4 +1,4 @@
-import { AudioWaveform, Shield, SlidersHorizontal } from 'lucide-react'
+import { AudioWaveform, Shield, SlidersHorizontal } from '../../ui/icons'
 import type { Bus } from '../../types'
 import { useMixer } from '../../store/useMixer'
 import { Knob } from '../controls/Knob'

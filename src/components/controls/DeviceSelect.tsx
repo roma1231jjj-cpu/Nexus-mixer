@@ -1,4 +1,4 @@
-import { ChevronDown, Cable, Mic, Volume2 } from 'lucide-react'
+import { ChevronDown, Cable, Mic, Volume2 } from '../../ui/icons'
 import type { AudioDevice } from '../../types'
 
 type DeviceKind = AudioDevice['kind']

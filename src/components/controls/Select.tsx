@@ -1,6 +1,6 @@
 import {
   useState, useRef, useEffect } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown } from '../../ui/icons'
 import { t } from '../../i18n'
 
 interface SelectOption {

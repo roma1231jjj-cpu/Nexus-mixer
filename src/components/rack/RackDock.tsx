@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Suspense, lazy } from 'react'
-import { X } from 'lucide-react'
+import { X } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { StripFx } from './StripFx'
 import { BusFx } from './BusFx'

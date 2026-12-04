@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, BookOpen, Cpu, HardDrive, Info, Languages, Palette, Power, RefreshCw, Settings, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Cpu, HardDrive, Info, Languages, Palette, Power, RefreshCw, Settings, ShieldCheck, X } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { engineBridge } from '../lib/engineBridge'

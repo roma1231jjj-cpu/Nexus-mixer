@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
-import { X } from 'lucide-react'
+import { X } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
 import { FADER_MAX, FADER_MIN, clamp, dbLabel } from '../lib/format'

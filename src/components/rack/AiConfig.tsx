@@ -1,5 +1,5 @@
 import { useState, type KeyboardEvent } from 'react'
-import { RotateCcw, Sparkles, Wand2 } from 'lucide-react'
+import { RotateCcw, Sparkles, Wand2 } from '../../ui/icons'
 import type { EqBand } from '../../types'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'

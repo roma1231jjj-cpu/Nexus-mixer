@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'
 import { BUS_ORDER } from '../../data/defaults'

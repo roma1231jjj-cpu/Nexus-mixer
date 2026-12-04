@@ -23,17 +23,17 @@
   --muted: #969ca7;
   --faint: #6a707b;
 
-  --accent: #8b5cf6;
-  --accent-bright: #a78bfa;
-  --accent-deep: #6d28d9;
+  --accent: #e8a33d;
+  --accent-bright: #f2b14e;
+  --accent-deep: #ce8e2c;
 
   --highlight: rgba(255, 255, 255, 0.05);
   --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.45), 0 10px 26px -22px rgba(0, 0, 0, 0.9);
   --shadow: 0 28px 70px -34px rgba(0, 0, 0, 0.9);
 
-  --aurora-1: rgba(124, 58, 237, 0.2);
-  --aurora-2: rgba(56, 189, 248, 0.07);
-  --aurora-3: rgba(236, 72, 153, 0.07);
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
 
   --track: rgba(255, 255, 255, 0.08);
   --track-strong: rgba(255, 255, 255, 0.15);
@@ -62,43 +62,22 @@
   --muted: #626874;
   --faint: #939aa6;
 
-  --accent: #2563eb;
-  --accent-bright: #3b82f6;
-  --accent-deep: #1d4ed8;
+  --accent: #9a650d;
+  --accent-bright: #845509;
+  --accent-deep: #6f4607;
 
   --highlight: rgba(255, 255, 255, 0.9);
   --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.06), 0 10px 24px -22px rgba(15, 23, 42, 0.5);
   --shadow: 0 28px 70px -34px rgba(15, 23, 42, 0.4);
 
-  --aurora-1: rgba(96, 165, 250, 0.16);
-  --aurora-2: rgba(37, 99, 235, 0.08);
-  --aurora-3: rgba(147, 197, 253, 0.14);
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
 
   --track: rgba(15, 18, 24, 0.1);
   --track-strong: rgba(15, 18, 24, 0.18);
 }
 
-/* The console is the subject: keep the backdrop almost still. */
 body {
-  background:
-    radial-gradient(1200px 540px at 50% -8%, rgba(255, 255, 255, 0.055), transparent 70%),
-    var(--bg);
-}
-
-:root[data-theme='light'] body {
-  background:
-    radial-gradient(1200px 540px at 50% -8%, rgba(255, 255, 255, 0.9), transparent 70%),
-    var(--bg);
-}
-
-.aurora {
-  opacity: 0.8;
-}
-
-.brand-watermark {
-  opacity: 0.07;
-}
-
-.aurora-grain {
-  opacity: 0.2;
+  background: var(--bg);
 }

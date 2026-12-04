@@ -3,8 +3,8 @@ import type { Misc } from '../ru/misc'
 export const misc: Misc = {
   'common.choose': 'Choose…',
   'tip.level': 'Level',
-  'tip.dragReset': '{label} — drag to adjust, double click resets to 0 dB',
-  'knob.dragReset': '{label} — drag up or down, double click resets',
+  'tip.dragReset': '{label}: drag to adjust, double click resets to 0 dB',
+  'knob.dragReset': '{label}: drag up or down, double click resets',
   'help.aria': 'Help',
   'help.title': 'What is it?',
   'spectrum.aria': 'Spectrum analyzer',
@@ -41,7 +41,7 @@ export const misc: Misc = {
   'intent.width': 'Stereo width: 140%',
   'intent.limiter': 'Bus limiter: ceiling -1.5 dB, release 80 ms',
   'intent.reset': 'Reset FX to defaults',
-  'intent.applied': 'Changes applied: {count} — {list}',
+  'intent.applied': 'Changes applied: {count}: {list}',
   'intent.nothing': 'Nothing changed',
 
   'settings.langSwitch': 'Interface language',

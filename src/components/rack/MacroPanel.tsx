@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2, Zap } from 'lucide-react'
+import { Plus, Trash2, Zap } from '../../ui/icons'
 import type { MacroAction } from '../../types'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'

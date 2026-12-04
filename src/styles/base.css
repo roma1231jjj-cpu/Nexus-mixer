@@ -1,18 +1,19 @@
 /* ==========================================================================
    Nexus-Mixer — design tokens & base layer
-   Dark: black + violet · Light: white + blue · Glassmorphism
+   Nexus v2: dark near-black #0B0C0E + amber, light warm #F6F4EF + amber.
+   Flat surfaces, hairline borders, no glass, no glow.
    ========================================================================== */
 
 :root {
   color-scheme: dark;
-  --radius-xs: 6px;
-  --radius-sm: 9px;
-  --radius-md: 13px;
-  --radius-lg: 18px;
-  --radius-xl: 24px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
 
-  --font-ui: 'Inter', 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Code', 'Consolas', ui-monospace, monospace;
+  --font-ui: 'Golos Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', 'Consolas', ui-monospace, monospace;
 
   --titlebar-h: 44px;
   --toolbar-h: 48px;
@@ -25,84 +26,84 @@
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #05040a;
-  --bg-2: #0b0716;
-  --panel: rgba(23, 18, 39, 0.55);
-  --panel-strong: rgba(29, 23, 49, 0.78);
-  --panel-solid: #14101f;
-  --panel-inset: rgba(8, 6, 16, 0.55);
-  --stroke: rgba(167, 139, 250, 0.18);
-  --stroke-soft: rgba(167, 139, 250, 0.09);
-  --stroke-strong: rgba(183, 156, 255, 0.42);
-  --text: #f2effc;
-  --text-dim: #c8c1e0;
-  --muted: #9189ad;
-  --faint: #635c7a;
-  --accent: #a855f7;
-  --accent-bright: #c084fc;
-  --accent-deep: #6d28d9;
-  --accent-soft: rgba(168, 85, 247, 0.16);
-  --accent-glow: rgba(168, 85, 247, 0.55);
-  --blue: #60a5fa;
-  --good: #34d399;
-  --good-glow: rgba(52, 211, 153, 0.5);
-  --warn: #fbbf24;
-  --bad: #fb7185;
-  --bad-deep: #e11d48;
-  --shadow: 0 28px 70px rgba(0, 0, 0, 0.6);
-  --shadow-soft: 0 10px 30px rgba(0, 0, 0, 0.35);
-  --shadow-glow: 0 0 40px rgba(168, 85, 247, 0.12);
-  --highlight: rgba(255, 255, 255, 0.08);
-  --backdrop: blur(28px) saturate(160%);
-  --grid-line: rgba(168, 85, 247, 0.055);
-  --aurora-1: rgba(124, 58, 237, 0.42);
-  --aurora-2: rgba(56, 189, 248, 0.16);
-  --aurora-3: rgba(236, 72, 153, 0.16);
-  --track: rgba(255, 255, 255, 0.07);
-  --track-strong: rgba(255, 255, 255, 0.13);
-  --brand-gradient: linear-gradient(135deg, var(--accent-bright), var(--accent-deep), var(--blue));
-  --glow-spread: 18px;
+  --bg: #0b0c0e;
+  --bg-2: #0b0c0e;
+  --panel: #121417;
+  --panel-strong: #191c20;
+  --panel-solid: #20242a;
+  --panel-inset: #08090a;
+  --stroke: #2a2f36;
+  --stroke-soft: #1f2328;
+  --stroke-strong: #3a414b;
+  --text: #edeef0;
+  --text-dim: #a0a7b0;
+  --muted: #a0a7b0;
+  --faint: #6e7681;
+  --accent: #e8a33d;
+  --accent-bright: #f2b14e;
+  --accent-deep: #ce8e2c;
+  --accent-soft: rgba(232, 163, 61, 0.12);
+  --accent-glow: transparent;
+  --blue: #548af7;
+  --good: #40a85b;
+  --good-glow: transparent;
+  --warn: #e8a33d;
+  --bad: #e5534b;
+  --bad-deep: #b53c35;
+  --shadow: none;
+  --shadow-soft: none;
+  --shadow-glow: none;
+  --highlight: rgba(255, 255, 255, 0.03);
+  --backdrop: none;
+  --grid-line: transparent;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --track: rgba(237, 238, 240, 0.08);
+  --track-strong: rgba(237, 238, 240, 0.16);
+  --brand-gradient: #e8a33d;
+  --glow-spread: 0px;
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #edf1fb;
-  --bg-2: #f8faff;
-  --panel: rgba(255, 255, 255, 0.66);
-  --panel-strong: rgba(255, 255, 255, 0.86);
+  --bg: #f6f4ef;
+  --bg-2: #f6f4ef;
+  --panel: #fcfaf6;
+  --panel-strong: #ffffff;
   --panel-solid: #ffffff;
-  --panel-inset: rgba(226, 234, 252, 0.7);
-  --stroke: rgba(37, 99, 235, 0.22);
-  --stroke-soft: rgba(37, 99, 235, 0.12);
-  --stroke-strong: rgba(37, 99, 235, 0.4);
-  --text: #0a1224;
-  --text-dim: #26334d;
-  --muted: #5b6b8c;
-  --faint: #6b7891;
-  --accent: #2563eb;
-  --accent-bright: #3b82f6;
-  --accent-deep: #1e40af;
-  --accent-soft: rgba(37, 99, 235, 0.12);
-  --accent-glow: rgba(37, 99, 235, 0.45);
-  --blue: #2563eb;
-  --good: #059669;
-  --good-glow: rgba(5, 150, 105, 0.45);
-  --warn: #d97706;
-  --bad: #e11d48;
-  --bad-deep: #be123c;
-  --shadow: 0 28px 70px rgba(36, 57, 110, 0.18);
-  --shadow-soft: 0 10px 30px rgba(36, 57, 110, 0.12);
-  --shadow-glow: 0 0 40px rgba(37, 99, 235, 0.08);
+  --panel-inset: #ece7dd;
+  --stroke: #d9d3c6;
+  --stroke-soft: #e8e3d8;
+  --stroke-strong: #bfb8a8;
+  --text: #201e19;
+  --text-dim: #5c584e;
+  --muted: #5c584e;
+  --faint: #8a8578;
+  --accent: #9a650d;
+  --accent-bright: #845509;
+  --accent-deep: #6f4607;
+  --accent-soft: #f3e8cf;
+  --accent-glow: transparent;
+  --blue: #2e6fbe;
+  --good: #2e8a44;
+  --good-glow: transparent;
+  --warn: #9a650d;
+  --bad: #c43d36;
+  --bad-deep: #9b322c;
+  --shadow: 0 4px 16px rgba(32, 30, 25, 0.14);
+  --shadow-soft: 0 1px 2px rgba(32, 30, 25, 0.08);
+  --shadow-glow: none;
   --highlight: rgba(255, 255, 255, 0.85);
-  --backdrop: blur(28px) saturate(170%);
-  --grid-line: rgba(37, 99, 235, 0.06);
-  --aurora-1: rgba(96, 165, 250, 0.3);
-  --aurora-2: rgba(37, 99, 235, 0.15);
-  --aurora-3: rgba(147, 197, 253, 0.3);
-  --track: rgba(37, 99, 235, 0.1);
-  --track-strong: rgba(37, 99, 235, 0.18);
-  --brand-gradient: linear-gradient(135deg, var(--accent-bright), var(--accent-deep));
-  --glow-spread: 12px;
+  --backdrop: none;
+  --grid-line: transparent;
+  --aurora-1: transparent;
+  --aurora-2: transparent;
+  --aurora-3: transparent;
+  --track: rgba(32, 30, 25, 0.12);
+  --track-strong: rgba(32, 30, 25, 0.24);
+  --brand-gradient: #9a650d;
+  --glow-spread: 0px;
 }
 
 /* ------------------------------ Help Tips ------------------------------ */
@@ -251,96 +252,6 @@ a {
   background: transparent;
 }
 
-/* ------------------------------- ambience ------------------------------- */
-
-.aurora {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.aurora::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(circle at 50% 40%, #000 0%, transparent 78%);
-  opacity: 0.75;
-}
-
-.aurora-blob {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.75;
-  animation: drift 26s var(--ease) infinite alternate;
-}
-
-.aurora-blob.one {
-  width: 46vw;
-  height: 46vw;
-  left: -10vw;
-  top: -18vw;
-  background: var(--aurora-1);
-  animation-delay: -4s;
-}
-
-.aurora-blob.two {
-  width: 40vw;
-  height: 40vw;
-  right: -8vw;
-  top: 6vh;
-  background: var(--aurora-2);
-  animation-delay: -14s;
-}
-
-.aurora-blob.three {
-  width: 34vw;
-  height: 34vw;
-  left: 38vw;
-  bottom: -20vw;
-  background: var(--aurora-3);
-  animation-delay: -9s;
-}
-
-@keyframes drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(4vw, 3vh, 0) scale(1.12);
-  }
-  100% {
-    transform: translate3d(-3vw, -2vh, 0) scale(0.94);
-  }
-}
-
-/* -------------------------------- glass -------------------------------- */
-
-.glass {
-  background:
-    linear-gradient(180deg, var(--highlight), transparent 42%),
-    var(--panel);
-  border: 1px solid var(--stroke);
-  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow-soft), var(--shadow-glow);
-  backdrop-filter: var(--backdrop);
-  -webkit-backdrop-filter: var(--backdrop);
-}
-
-.glass-strong {
-  background:
-    linear-gradient(180deg, var(--highlight), transparent 40%),
-    var(--panel-strong);
-  border: 1px solid var(--stroke-strong);
-  box-shadow: inset 0 1px 0 var(--highlight), var(--shadow), var(--shadow-glow);
-  backdrop-filter: var(--backdrop);
-  -webkit-backdrop-filter: var(--backdrop);
-}
-
 /* ------------------------------- controls ------------------------------- */
 
 .pill {
@@ -375,7 +286,7 @@ a {
 
 .pill.good .dot {
   background: var(--good);
-  box-shadow: 0 0 10px var(--good-glow);
+  
 }
 
 .pill.warn {
@@ -412,7 +323,7 @@ a {
   color: var(--text);
   background: var(--accent-soft);
   border-color: var(--stroke);
-  box-shadow: 0 0 var(--glow-spread) var(--accent-glow);
+  
 }
 
 .icon-btn:active {
@@ -447,13 +358,13 @@ a {
 .switch.on {
   background: var(--accent-soft);
   border-color: var(--stroke-strong);
-  box-shadow: 0 0 12px var(--accent-glow);
+  
 }
 
 .switch.on::after {
   transform: translateX(calc(var(--w) - var(--h)));
   background: var(--accent-bright);
-  box-shadow: 0 0 10px var(--accent-glow);
+  
 }
 
 select.select {
@@ -522,19 +433,19 @@ select.select:focus-visible {
   color: var(--text);
   border-color: var(--stroke-strong);
   background: var(--accent-soft);
-  box-shadow: 0 0 var(--glow-spread) var(--accent-glow);
+  
 }
 
 .btn.primary {
-  background: var(--brand-gradient);
+  background: var(--accent);
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 8px 22px -8px var(--accent-glow);
+  
 }
 
 .btn.primary:hover {
   filter: brightness(1.1);
-  box-shadow: 0 8px 30px -6px var(--accent-glow);
+  
 }
 
 .btn.danger {
@@ -581,7 +492,7 @@ select.select:focus-visible {
 .seg button.on {
   background: var(--accent-soft);
   color: var(--accent-bright);
-  box-shadow: inset 0 0 0 1px var(--stroke-strong), 0 0 14px var(--accent-glow);
+  
 }
 
 .section-label {
@@ -622,86 +533,6 @@ kbd {
   font-size: 9.5px;
 }
 
-/* ------------------------- brand watermark ------------------------------- */
-
-.brand-watermark {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0.03;
-}
-
-.brand-watermark::before {
-  content: 'NEXUS × АутSquad';
-  position: absolute;
-  right: -40px;
-  bottom: 60px;
-  font-size: 68px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
-  color: var(--accent-bright);
-  white-space: nowrap;
-  transform: rotate(-12deg);
-  text-shadow: 0 0 80px var(--accent-glow);
-}
-
-/* -------------------------- nexus brand icon glow ------------------------ */
-
-.brand-glow {
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--accent-glow) 0%, transparent 70%);
-  opacity: 0;
-  transition: opacity 0.4s var(--ease);
-  pointer-events: none;
-}
-
-.brand-mark:hover .brand-glow {
-  opacity: 1;
-}
-
-/* ------------------------- animated border gradient ----------------------- */
-
-.selected-glow {
-  position: relative;
-}
-
-.selected-glow::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(135deg, var(--accent-bright), transparent 40%, var(--accent-deep));
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.3s var(--ease);
-  pointer-events: none;
-  z-index: 1;
-}
-
-.selected-glow.selected::after,
-.selected-glow.on::after {
-  opacity: 1;
-  animation: borderDrift 4s var(--ease) infinite alternate;
-}
-
-@keyframes borderDrift {
-  0% {
-    background: linear-gradient(135deg, var(--accent-bright), transparent 50%, var(--accent-deep));
-  }
-  50% {
-    background: linear-gradient(135deg, var(--accent-deep), transparent 50%, var(--blue));
-  }
-  100% {
-    background: linear-gradient(135deg, var(--blue), transparent 50%, var(--accent-bright));
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -710,4 +541,18 @@ kbd {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+/* skeleton: flat block, alpha pulse, no gradient (Nexus v2 §6.1) */
+.nx-skel {
+  animation: nx-skel-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes nx-skel-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

@@ -1,4 +1,4 @@
-import { Keyboard, X } from 'lucide-react'
+import { Keyboard, X } from '../ui/icons'
 import { useT, type TKey } from '../i18n'
 
 const SHORTCUTS: { keys: string; desc: TKey }[] = [

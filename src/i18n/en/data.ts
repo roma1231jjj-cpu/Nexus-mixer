@@ -42,6 +42,6 @@ export const data: Data = {
   'data.preset.ainarrator.desc': 'A deep male timbre for podcasts and voice-over.',
 
   'data.engine.noCable':
-    'Virtual cable not found — the virtual buses are running in emulation mode.',
-  'data.engine.sidecarOffline': 'Sidecar is not connected — run python tools/ai-sidecar/sidecar.py',
+    'Virtual cable not found: the virtual buses are running in emulation mode.',
+  'data.engine.sidecarOffline': 'Sidecar is not connected: run python tools/ai-sidecar/sidecar.py',
 }

@@ -1,4 +1,4 @@
-import { Download, RefreshCw, Rocket, X } from 'lucide-react'
+import { Download, RefreshCw, Rocket, X } from '../ui/icons'
 import { useUpdater } from '../store/useUpdater'
 import { useT } from '../i18n'
 

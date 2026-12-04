@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Music, Square, Upload, Disc3, Radio, Anchor, Trash2, Volume2, AlertTriangle } from 'lucide-react'
+import { Music, Square, Upload, Disc3, Radio, Anchor, Trash2, Volume2, AlertTriangle } from '../../ui/icons'
 import { Sequencer } from './Sequencer'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'

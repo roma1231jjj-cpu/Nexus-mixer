@@ -1,5 +1,5 @@
 import { HFader } from '../controls/HFader'
-import { X } from 'lucide-react'
+import { X } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { dbLabel } from '../../lib/format'
 import type { VcaGroup } from '../../types'

@@ -12,7 +12,7 @@ import {
   Wrench,
   X,
   type LucideIcon,
-} from 'lucide-react'
+} from '../ui/icons'
 import { useUi } from '../store/useUi'
 import { useT, type TKey } from '../i18n'
 import { RichText } from './RichText'

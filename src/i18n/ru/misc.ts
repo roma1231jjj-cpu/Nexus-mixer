@@ -1,8 +1,8 @@
 export const misc = {
   'common.choose': 'Выберите…',
   'tip.level': 'Уровень',
-  'tip.dragReset': '{label} — тяните, двойной клик сбрасывает на 0 dB',
-  'knob.dragReset': '{label} — тяните вверх/вниз, двойной клик сбрасывает',
+  'tip.dragReset': '{label}: тяните, двойной клик сбрасывает на 0 dB',
+  'knob.dragReset': '{label}: тяните вверх/вниз, двойной клик сбрасывает',
   'help.aria': 'Справка',
   'help.title': 'Что это?',
   'spectrum.aria': 'Спектроанализатор',
@@ -39,7 +39,7 @@ export const misc = {
   'intent.width': 'Стерео ширина: 140%',
   'intent.limiter': 'Лимитер на шине: ceiling -1.5 dB, release 80 ms',
   'intent.reset': 'Сброс FX на умолчания',
-  'intent.applied': 'Применено изменений: {count} — {list}',
+  'intent.applied': 'Применено изменений: {count}: {list}',
   'intent.nothing': 'Ничего не изменилось',
 
   'settings.langSwitch': 'Язык интерфейса',

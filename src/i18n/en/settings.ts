@@ -32,7 +32,7 @@ export const settings: Settings = {
   'settings.vacActive': 'active',
   'settings.vacMissing': 'not installed',
   'settings.cableMissingText':
-    'Cable not found. The virtual buses run in emulation mode — the audio stays inside the app.',
+    'Cable not found. The virtual buses run in emulation mode: the audio stays inside the app.',
   'settings.cableWhat':
     '**What is it?** Every virtual cable creates a pair of devices: **Input** (where Nexus sends audio) and **Output** (where apps pick it up as a microphone).',
   'settings.cableActiveText': 'Virtual cable active: {names}.',
@@ -54,7 +54,7 @@ export const settings: Settings = {
 
   'settings.interface': 'Interface and behaviour',
   'settings.theme': 'Theme',
-  'settings.themeStudioTip': 'Matte console panel — the current design',
+  'settings.themeStudioTip': 'Matte console panel: the current design',
   'settings.themeDarkTip': 'Black glass and a violet glow',
   'settings.themeLightTip': 'White glass and a blue accent',
   'settings.language': 'Interface language',

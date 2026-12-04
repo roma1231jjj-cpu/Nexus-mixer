@@ -14,8 +14,8 @@ export const consoleUi: ConsoleUi = {
   'strip.inputDevice': 'Input device for {name}',
   'strip.noInput': 'No input assigned',
   'strip.muteTip': 'Mute the channel',
-  'strip.soloTip': 'Solo — hear only this',
-  'strip.monoTip': 'Mono — sum the channels',
+  'strip.soloTip': 'Solo: hear only this',
+  'strip.monoTip': 'Mono: sum the channels',
   'strip.fxTip': 'Sound processing (FX)',
 
   'bus.aria': 'Bus {name}',
@@ -39,7 +39,7 @@ export const consoleUi: ConsoleUi = {
   'routing.cableName': 'cables',
   'routing.count': '{on} of {total}',
   'routing.head': 'Cable outputs',
-  'routing.dead': '{bus} · {name} — no cable assigned',
+  'routing.dead': '{bus} · {name}: no cable assigned',
   'routing.foot': 'Click to toggle. The send level lives in the matrix.',
 
   'multi.count': 'Channels: {count}',
@@ -60,7 +60,7 @@ export const consoleUi: ConsoleUi = {
   'addSource.namePlaceholder': 'For example: Phone',
   'addSource.inputDevice': 'Input device',
   'addSource.deviceAria': 'Device of the new source',
-  'addSource.noDevice': 'No device — assign it later',
+  'addSource.noDevice': 'No device: assign it later',
   'addSource.full': 'All 8 slots are taken.',
   'addSource.slot': 'Slot {n} of {total} will be added.',
   'addSource.add': 'Add source',
@@ -84,7 +84,7 @@ export const consoleUi: ConsoleUi = {
   'cable.rename': 'Rename in Windows',
   'cable.renameBusy': 'Waiting for UAC…',
   'cable.renameDesktopOnly': 'Renaming is available in the desktop build only',
-  'cable.renameCancelled': 'Renaming cancelled — administrator rights are required',
+  'cable.renameCancelled': 'Renaming cancelled: administrator rights are required',
 
   'shortcuts.title': 'Keyboard shortcuts',
   'shortcuts.f1': 'Open the guide',
