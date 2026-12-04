@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.5 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.6 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -59,15 +59,29 @@ VAC, dB, Hz), file paths and Windows device names.
 One console, three skins. Switch in the toolbar or in
 **Settings → Interface and behaviour**.
 
-| **Nexus-Noir** — default | **Nexus-Studio** — current | **Nexus-Frost** |
+| **Nexus-Noir** — default | **Nexus-Studio** — dark matte | **Nexus-Frost** — light |
 | --- | --- | --- |
-| Black glass · violet | Matte instrument panel | White glass · blue |
-| ![](.shots/nexus-noir-0.4.0.png) | ![](.shots/nexus-studio-0.4.0.png) | ![](.shots/nexus-frost-0.4.0.png) |
+| Near-black · amber | Graphite · amber | Warm white · amber |
+| ![](docs/screenshots/en-theme-dark.png) | ![](docs/screenshots/en-theme-studio.png) | ![](docs/screenshots/en-theme-light.png) |
 
 A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.6
+
+- **Design system v2.** Amber accent everywhere (#E8A33D on near-black #0B0C0E,
+  #9A650D on warm light #F6F4EF); the signature "AI violet" #8B5CF6 is gone from
+  all themes, including the spectrum analyzer.
+- **Glass and blobs removed.** backdrop-blur and "liquid" panels are replaced with
+  flat surfaces and hairline borders; aurora blobs, brand gradients and background
+  glows are gone.
+- **Own icons instead of Lucide:** ~50 thin SVG icons (1.5px stroke); sparks and
+  rockets replaced with neutral glyphs.
+- **Skeletons with an alpha pulse** (no shimmer gradient), keyboard focus outlines,
+  radii 4/6/8/12, font stacks Golos Text + JetBrains Mono with a system fallback.
+- **Copy without em dashes** in the ru/en locales.
 
 ## What is new in 0.5.5
 
@@ -220,9 +234,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.5_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.5_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.5-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.6_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.6_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.6-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).
@@ -236,7 +250,7 @@ files. The layout is described in [release/README.md](release/README.md).
    physical outputs work, but the virtual buses stay unavailable.
 
 The installer puts the app into `%LOCALAPPDATA%` (or a folder of your choice).
-Auto-update is paused in 0.5.5 (see “Updates”); the portable build is always
+Auto-update stays paused in 0.5.6 (see “Updates”); the portable build is always
 updated manually.
 
 ---
@@ -260,7 +274,7 @@ npm run typecheck
 npm run build
 ```
 
-Build without updater signing (current 0.5.5 mode):
+Build without updater signing (current 0.5.6 mode):
 
 ```powershell
 npx tauri build --no-bundle    # raw exe for the portable build
@@ -319,8 +333,8 @@ pitch shifter.
 A release is created by a tag:
 
 ```powershell
-git tag v0.5.5
-git push origin v0.5.5
+git tag v0.5.6
+git push origin v0.5.6
 ```
 
 Repository secrets:
