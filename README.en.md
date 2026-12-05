@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.11 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.12 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,14 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.12
+
+- **The classic meter scale is back:** green at the bottom (safe),
+  yellow/orange above, red at the top (peak) — instead of a solid amber
+  column. The fill now grows bottom-up for good: the bar starts at the
+  bottom edge of the track and rises towards the red cap. Ballistics are
+  untouched (attack ~15 ms, release ~250 ms).
 
 ## What is new in 0.5.11
 
