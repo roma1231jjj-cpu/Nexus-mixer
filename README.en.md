@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.9 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.10 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,13 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.10
+
+- **New v2-mixer-1 logo.** The app icon — three buses with faders from the
+  agency v2 set on a dark gradient: a full set of Tauri icons (ico, PNG,
+  Windows tiles, icns, mobile), the favicon and the console header icon.
+  Screenshots retaken.
 
 ## What is new in 0.5.9
 
@@ -283,9 +290,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.9_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.9_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.9-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.10_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).

@@ -12,7 +12,7 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × АутSquad** · v0.5.9 · Windows 10/11 x64 · интерфейс на русском и английском
+> **Nexus × АутSquad** · v0.5.10 · Windows 10/11 x64 · интерфейс на русском и английском
 
 Три темы в английском интерфейсе:
 
@@ -68,6 +68,13 @@ WASAPI, VAC, dB, Hz), пути к файлам и имена устройств 
 фейдеры, метры, селекторы устройств и модальные окна.
 
 ---
+
+## Что нового в 0.5.10
+
+- **Новый логотип v2-mixer-1.** Иконка приложения — три шины с фейдерами из
+  агентского набора v2 на тёмном градиенте: полный набор Tauri-иконок
+  (ico, PNG, плитки Windows, icns, мобильные), favicon и иконка в шапке
+  пульта. Скриншоты пересняты.
 
 ## Что нового в 0.5.9
 
@@ -320,9 +327,9 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 
 | Формат | Файл | Для чего |
 | --- | --- | --- |
-| Установщик | `Nexus-Mixer_0.5.9_x64-setup.exe` | обычная установка |
-| Одиночный portable | `Nexus-Mixer_0.5.9_x64-portable.exe` | запуск без установки |
-| Portable-архив | `Nexus-Mixer-0.5.9-portable.zip` | portable `.exe` + README |
+| Установщик | `Nexus-Mixer_0.5.10_x64-setup.exe` | обычная установка |
+| Одиночный portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | запуск без установки |
+| Portable-архив | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
 
 Внутри проекта артефакты складываются в `release/vX.Y.Z/` и не смешиваются с
 рабочими файлами. Структура описана в [release/README.md](release/README.md).
