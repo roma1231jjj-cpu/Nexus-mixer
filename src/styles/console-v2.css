@@ -1504,7 +1504,7 @@ body {
   gap: 14px;
 }
 
-/* rack tab swap: quick fade + shift, skipped under prefers-reduced-motion */
+/* rack tab swap: fade + shift, long enough to actually register */
 @keyframes panelIn {
   from {
     transform: translateY(6px);
@@ -1513,7 +1513,22 @@ body {
 }
 
 .rack-body > * {
-  animation: panelIn 0.18s var(--ease) both;
+  animation: panelIn 0.24s var(--ease) both;
+}
+
+/* One-shot console glow when a scene snapshot lands (ScenePanel). */
+@keyframes sceneApplied {
+  0% {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 1px transparent;
+  }
+}
+
+.board.scene-applied {
+  animation: sceneApplied 0.6s var(--ease) both;
+  border-radius: var(--radius-lg, 12px);
 }
 
 .rack-target {
@@ -1735,13 +1750,11 @@ body {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
 }
 
 /* VCA group faders use the full card width instead of a 2 cm stub. */

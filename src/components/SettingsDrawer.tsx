@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AlertTriangle, BookOpen, Cpu, HardDrive, Info, Languages, Palette, Power, RefreshCw, Settings, ShieldCheck, X } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
+import { applyMotion, readMotionPref, type MotionPref } from '../lib/motion'
 import { engineBridge } from '../lib/engineBridge'
 import { startEngine, stopEngine } from '../lib/engineControl'
 import { Switch } from './controls/Switch'
@@ -30,6 +31,11 @@ export function SettingsDrawer() {
   const resetAll = useMixer((s) => s.resetAll)
   const notify = useUi((s) => s.notify)
   const [busy, setBusy] = useState(false)
+  const [motionPref, setMotionPref] = useState<MotionPref>(() => readMotionPref())
+  const applyMotionPref = (pref: MotionPref) => {
+    setMotionPref(pref)
+    applyMotion(pref)
+  }
 
   if (!open) return null
 
@@ -321,6 +327,25 @@ export function SettingsDrawer() {
                 </button>
                 <button type="button" className={theme === 'light' ? 'on' : ''} onClick={() => setTheme('light')} title={t('settings.themeLightTip')}>
                   Nexus-Frost
+                </button>
+              </div>
+            </div>
+            <div className="setting-row">
+              <span className="s-label">{t('settings.motion')}</span>
+              <div className="seg motion-switcher">
+                <button
+                  type="button"
+                  className={motionPref === 'on' ? 'on' : ''}
+                  onClick={() => applyMotionPref('on')}
+                >
+                  {t('settings.motionOn')}
+                </button>
+                <button
+                  type="button"
+                  className={motionPref === 'off' ? 'on' : ''}
+                  onClick={() => applyMotionPref('off')}
+                >
+                  {t('settings.motionOff')}
                 </button>
               </div>
             </div>

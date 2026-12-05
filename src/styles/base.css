@@ -533,14 +533,15 @@ kbd {
   font-size: 9.5px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-  }
+/* Quiet mode is in-app now (Settings → Анимации → html[data-motion]); the OS
+   `prefers-reduced-motion` reports `reduce` on this machine even though the
+   owner wants to see motion, so it is no longer a kill switch. */
+:root[data-motion='off'] *,
+:root[data-motion='off'] *::before,
+:root[data-motion='off'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
 }
 /* skeleton: flat block, alpha pulse, no gradient (Nexus v2 §6.1) */
 .nx-skel {

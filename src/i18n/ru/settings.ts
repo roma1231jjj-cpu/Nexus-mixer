@@ -52,6 +52,9 @@ export const settings = {
 
   'settings.interface': 'Интерфейс и поведение',
   'settings.theme': 'Тема',
+  'settings.motion': 'Анимации',
+  'settings.motionOn': 'Вкл',
+  'settings.motionOff': 'Выкл',
   'settings.themeStudioTip': 'Матовая приборная панель: текущий дизайн',
   'settings.themeDarkTip': 'Чёрное стекло и фиолетовое свечение',
   'settings.themeLightTip': 'Белое стекло и синий акцент',

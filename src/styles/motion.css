@@ -264,26 +264,34 @@
 
 /* ---------------------------- reduced motion ----------------------------- */
 
-@media (prefers-reduced-motion: reduce) {
-  .app-shell,
-  .section-strips,
-  .section-buses,
-  .section-strips .strip,
-  .section-buses .bus,
-  .matrix-cell.on,
-  .section-strips .strip.selected::before {
-    animation: none !important;
-  }
+/*
+ * In-app quiet mode (Settings → Анимации). The OS-level
+ * `prefers-reduced-motion: reduce` is deliberately NOT honoured here: on this
+ * machine it reports `reduce` even though the owner wants to see the motion
+ * work, which silently disabled every animation in 0.5.11. Set the in-app
+ * switch to OFF to get the same quiet behaviour.
+ */
+:root[data-motion='off'] .app-shell,
+:root[data-motion='off'] .section-strips,
+:root[data-motion='off'] .section-buses,
+:root[data-motion='off'] .section-strips .strip,
+:root[data-motion='off'] .section-buses .bus,
+:root[data-motion='off'] .matrix-cell.on,
+:root[data-motion='off'] .section-strips .strip.selected::before {
+  animation: none !important;
+}
 
-  .strip,
-  .bus,
-  .route-chip,
-  .mini-toggle,
-  .tool-btn,
-  .icon-btn,
-  .matrix-cell,
-  .hfader-thumb,
-  .meter-peak {
-    transition: none !important;
-  }
+:root[data-motion='off'] .strip,
+:root[data-motion='off'] .bus,
+:root[data-motion='off'] .route-chip,
+:root[data-motion='off'] .mini-toggle,
+:root[data-motion='off'] .tool-btn,
+:root[data-motion='off'] .icon-btn,
+:root[data-motion='off'] .matrix-cell,
+:root[data-motion='off'] .hfader-thumb,
+:root[data-motion='off'] .meter-peak,
+:root[data-motion='off'] .rack-body > *,
+:root[data-motion='off'] .meter-tick {
+  transition: none !important;
+  animation: none !important;
 }

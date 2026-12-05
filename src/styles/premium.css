@@ -2100,25 +2100,24 @@ kbd {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .strip,
-  .bus,
-  .aurora-beams,
-  .aurora-grain,
-  .brand-mark::after,
-  .brand-name b,
-  .pill.good .dot,
-  .matrix-cell.on::after {
-    animation: none !important;
-  }
+/* Quiet mode is in-app now (Settings → Анимации); see motion.css. */
+:root[data-motion='off'] .strip,
+:root[data-motion='off'] .bus,
+:root[data-motion='off'] .aurora-beams,
+:root[data-motion='off'] .aurora-grain,
+:root[data-motion='off'] .brand-mark::after,
+:root[data-motion='off'] .brand-name b,
+:root[data-motion='off'] .pill.good .dot,
+:root[data-motion='off'] .matrix-cell.on::after {
+  animation: none !important;
+}
 
-  .strip:hover,
-  .bus:hover,
-  .route-btn:hover,
-  .mini-toggle:hover,
-  .rail-btn:hover,
-  .tool-btn:active,
-  .icon-btn:active {
-    transform: none;
-  }
+:root[data-motion='off'] .strip:hover,
+:root[data-motion='off'] .bus:hover,
+:root[data-motion='off'] .route-btn:hover,
+:root[data-motion='off'] .mini-toggle:hover,
+:root[data-motion='off'] .rail-btn:hover,
+:root[data-motion='off'] .tool-btn:active,
+:root[data-motion='off'] .icon-btn:active {
+  transform: none;
 }

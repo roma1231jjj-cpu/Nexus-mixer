@@ -54,6 +54,9 @@ export const settings: Settings = {
 
   'settings.interface': 'Interface and behaviour',
   'settings.theme': 'Theme',
+  'settings.motion': 'Animations',
+  'settings.motionOn': 'On',
+  'settings.motionOff': 'Off',
   'settings.themeStudioTip': 'Matte console panel: the current design',
   'settings.themeDarkTip': 'Black glass and a violet glow',
   'settings.themeLightTip': 'White glass and a blue accent',

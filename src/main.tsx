@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { useMixer } from './store/useMixer'
 import { useLang } from './i18n'
+import { applyMotion, readMotionPref } from './lib/motion'
 import './styles/base.css'
 import './styles/layout.css'
 import './styles/panels.css'
@@ -34,6 +35,8 @@ if (requestedLang === 'ru' || requestedLang === 'en') {
   document.documentElement.lang = requestedLang
   document.documentElement.dataset.lang = requestedLang
 }
+
+applyMotion(readMotionPref())
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

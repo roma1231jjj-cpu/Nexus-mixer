@@ -55,6 +55,14 @@ export function ScenePanel() {
       setEngine: setEngine as never,
       setAi: setAi as never,
     })
+    // Visible confirmation: the console breathes once when a scene lands.
+    const board = document.querySelector('.board')
+    if (board instanceof HTMLElement) {
+      board.classList.remove('scene-applied')
+      void board.offsetWidth
+      board.classList.add('scene-applied')
+      window.setTimeout(() => board.classList.remove('scene-applied'), 700)
+    }
     notify(t('scene.loaded', { name: snap.name, count: details.length }))
   }
 
