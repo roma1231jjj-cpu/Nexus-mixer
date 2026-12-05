@@ -144,7 +144,7 @@ foreach ($asset in $assets) {
 # PS 5.1's -replace choked on this template once already; Split is boring and
 # reliable. upload_url looks like .../assets{?name,label}.
 $uploadBase = ($release.upload_url.Split('{'))[0]
-$uploadUrl = "$uploadBase?name=$([Uri]::EscapeDataString($name))"
+$uploadUrl = "${uploadBase}?name=$([Uri]::EscapeDataString($name))"
   Write-Host "Uploading $name..." -ForegroundColor Cyan
   Invoke-RestMethod -Method Post -Uri $uploadUrl -Headers $headers -ContentType "application/octet-stream" -InFile $asset | Out-Null
 }
