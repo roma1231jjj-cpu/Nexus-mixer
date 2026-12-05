@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.10 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.11 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,19 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.11
+
+- **Meters are now one solid amber column.** A single continuous bar growing
+  bottom-up instead of a stack of segments with a red cap: exponential
+  ballistics (attack ~15 ms, release ~250 ms), no steps or lag; the dB scale
+  and peak hold stay.
+- **Settings button** — own SVG gear (1.5 px) with hover/pressed/focus states
+  on a 4/8 grid.
+- **Smooth animations** for windows, panels and scenes — 150–200 ms ease-out,
+  fade + shift, `prefers-reduced-motion` respected.
+- **Nexus-Studio theme** — warm matte graphite #121110 with muted amber
+  #d9893d; all three themes are distinct at a glance.
 
 ## What is new in 0.5.10
 
