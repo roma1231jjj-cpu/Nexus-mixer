@@ -14,6 +14,8 @@
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::process::Child;
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
@@ -453,6 +455,288 @@ impl AiClient {
 }
 
 // ---------------------------------------------------------------------------
+// Control plane — long operations on their own connection
+// ---------------------------------------------------------------------------
+
+/// One entry of the voice-model library scan (mirrors the sidecar JSON).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AiModelEntry {
+    pub name: String,
+    pub file: String,
+    pub backend: String,
+    pub size_mb: u64,
+    pub sample_rate: Option<u64>,
+    pub has_index: bool,
+    pub installed: bool,
+    pub note: Option<String>,
+}
+
+impl Default for AiModelEntry {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            file: String::new(),
+            backend: "onnx".into(),
+            size_mb: 0,
+            sample_rate: None,
+            has_index: false,
+            installed: true,
+            note: None,
+        }
+    }
+}
+
+/// A JSON request/response exchange on a dedicated connection.
+///
+/// Long operations (model download, file conversion) must not interleave with
+/// the realtime audio frames, so every control call opens its own socket and
+/// closes it afterwards. The sidecar is an asyncio server — concurrent
+/// sessions are cheap and fully independent.
+struct AiControlClient {
+    stream: TcpStream,
+}
+
+impl AiControlClient {
+    fn connect(
+        host: &str,
+        port: u16,
+        sample_rate: u32,
+        chunk_frames: u32,
+    ) -> Result<Self, String> {
+        let address = (host, port)
+            .to_socket_addrs()
+            .map_err(|error| format!("Не удалось разрешить {host}:{port}: {error}"))?
+            .next()
+            .ok_or_else(|| format!("Адрес {host}:{port} не найден"))?;
+        let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
+            .map_err(|error| format!("Не удалось подключиться к {host}:{port}: {error}"))?;
+        let _ = stream.set_nodelay(true);
+        let _ = stream.set_read_timeout(Some(HANDSHAKE_TIMEOUT));
+        let _ = stream.set_write_timeout(Some(OPERATION_TIMEOUT));
+        write_json(
+            &mut stream,
+            &json!({
+                "type": "hello",
+                "protocol": PROTOCOL_VERSION,
+                "client": "nexus-mixer-control/0.1",
+                "sample_rate": sample_rate.max(1),
+                "chunk_frames": chunk_frames,
+                "channels": 1,
+            }),
+        )?;
+        let (kind, payload) = read_frame(&mut stream)?;
+        if kind != KIND_JSON {
+            return Err(format!("Sidecar ответил кадром 0x{kind:02X} вместо JSON"));
+        }
+        let message: Value = serde_json::from_slice(&payload)
+            .map_err(|error| format!("Некорректный JSON handshake: {error}"))?;
+        match message.get("type").and_then(Value::as_str) {
+            Some("ready") => Ok(Self { stream }),
+            Some("error") => Err(format!(
+                "Sidecar: {}",
+                message
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("неизвестная ошибка")
+            )),
+            other => Err(format!("Неожиданный ответ sidecar: {other:?}")),
+        }
+    }
+
+    /// Send a JSON request and collect JSON replies until a terminal one
+    /// (`done` / `error` / any message with `type != progress`). Audio/ping
+    /// frames on the control socket are skipped.
+    fn request(&mut self, message: &Value, timeout: Duration) -> Result<Value, String> {
+        let _ = self.stream.set_read_timeout(Some(timeout));
+        write_json(&mut self.stream, message)?;
+        loop {
+            let (kind, payload) =
+                read_frame(&mut self.stream).map_err(|error| format!("Обмен с sidecar: {error}"))?;
+            if kind != KIND_JSON {
+                continue;
+            }
+            let reply: Value = serde_json::from_slice(&payload)
+                .map_err(|error| format!("Некорректный JSON от sidecar: {error}"))?;
+            if reply.get("type").and_then(Value::as_str) == Some("progress") {
+                record_progress(&reply);
+                continue;
+            }
+            return Ok(reply);
+        }
+    }
+
+    fn shutdown(mut self) {
+        let _ = write_json(&mut self.stream, &json!({ "type": "shutdown" }));
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Sidecar process + download progress (app-global, no engine-state changes)
+// ---------------------------------------------------------------------------
+
+/// Shared progress snapshot of the running model download.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AiDownloadProgress {
+    pub active: bool,
+    pub stage: String,
+    pub done: u64,
+    pub total: u64,
+    pub error: Option<String>,
+}
+
+static DOWNLOAD_PROGRESS: OnceLock<Mutex<AiDownloadProgress>> = OnceLock::new();
+static SIDECAR_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+
+fn download_progress_slot() -> &'static Mutex<AiDownloadProgress> {
+    DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(AiDownloadProgress::default()))
+}
+
+fn sidecar_child_slot() -> &'static Mutex<Option<Child>> {
+    SIDECAR_CHILD.get_or_init(|| Mutex::new(None))
+}
+
+fn record_progress(reply: &Value) {
+    let stage = reply
+        .get("stage")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let done = reply.get("done").and_then(Value::as_u64).unwrap_or(0);
+    let total = reply.get("total").and_then(Value::as_u64).unwrap_or(0);
+    let mut slot = download_progress_slot().lock();
+    slot.active = true;
+    slot.stage = stage;
+    slot.done = done;
+    slot.total = total;
+    slot.error = None;
+}
+
+/// Snapshot for the UI progress poll.
+pub fn download_progress_snapshot() -> AiDownloadProgress {
+    download_progress_slot().lock().clone()
+}
+
+/// Clear the snapshot before spawning a new download.
+pub fn reset_download_progress() {
+    *download_progress_slot().lock() = AiDownloadProgress::default();
+}
+
+/// Finalize the snapshot after the download thread completes.
+pub fn finish_download_progress(result: Result<Value, String>) {
+    let mut slot = download_progress_slot().lock();
+    slot.active = false;
+    match result {
+        Ok(value) => {
+            if let Some(file) = value.get("file").and_then(Value::as_str) {
+                slot.stage = file.to_string();
+                slot.done = 1;
+                slot.total = 1;
+            }
+            slot.error = None;
+        }
+        Err(error) => slot.error = Some(error),
+    }
+}
+
+/// Default voice-model library folder shown in the UI and used by the sidecar.
+pub fn voice_models_dir() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("NEXUS_AI_MODELS_DIR") {
+        return std::path::PathBuf::from(dir);
+    }
+    let home = std::env::var_os("USERPROFILE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_default();
+    home.join("Documents").join("Nexus-Mixer").join("VoiceModels")
+}
+
+/// Locate the bundled sidecar: prefer the repo venv, fall back to system python.
+fn sidecar_invocation() -> Result<(std::path::PathBuf, Vec<String>), String> {
+    let root_candidates = [
+        std::env::current_dir().map_err(|error| format!("Текущий каталог не читается: {error}"))?,
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(std::path::PathBuf::from))
+            .unwrap_or_default(),
+    ];
+    for root in &root_candidates {
+        let venv_python = root
+            .join("tools")
+            .join("ai-sidecar")
+            .join(".venv")
+            .join("Scripts")
+            .join("python.exe");
+        let script = root.join("tools").join("ai-sidecar").join("sidecar.py");
+        if script.exists() {
+            let (program, prefix): (std::path::PathBuf, Vec<String>) = if venv_python.exists() {
+                (venv_python, vec![])
+            } else {
+                ("python".into(), vec![])
+            };
+            let mut args = prefix;
+            args.push(script.display().to_string());
+            args.push("--backend".into());
+            args.push("onnx".into());
+            return Ok((program, args));
+        }
+    }
+    Err("Не найден tools/ai-sidecar/sidecar.py рядом с программой".into())
+}
+
+/// Spawn the sidecar process with the onnx backend. Idempotent per port.
+pub fn start_sidecar_process(port: u16, models_dir: Option<String>) -> Result<String, String> {
+    {
+        let mut slot = sidecar_child_slot().lock();
+        if slot.is_some() {
+            return Err("Sidecar уже запущен — сначала остановите его".into());
+        }
+    }
+    let (program, mut args) = sidecar_invocation()?;
+    args.push("--port".into());
+    args.push(port.to_string());
+    args.push("--models-dir".into());
+    args.push(
+        models_dir
+            .clone()
+            .unwrap_or_else(|| voice_models_dir().display().to_string()),
+    );
+    let child = std::process::Command::new(&program)
+        .args(&args)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Не удалось запустить {program:?}: {error}"))?;
+    *sidecar_child_slot().lock() = Some(child);
+    Ok(format!("Sidecar запущен: {} — порт {port}", program.display()))
+}
+
+/// Stop a sidecar previously started by [`start_sidecar_process`].
+pub fn stop_sidecar_process() -> String {
+    if let Some(mut child) = sidecar_child_slot().lock().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+        "Sidecar остановлен".into()
+    } else {
+        "Sidecar не был запущен из приложения".into()
+    }
+}
+
+/// Run one control-plane request against the sidecar (opens its own socket).
+pub fn control_request(
+    host: &str,
+    port: u16,
+    message: Value,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let mut client = AiControlClient::connect(host, port, 48_000, 1_920)?;
+    let result = client.request(&message, timeout);
+    client.shutdown();
+    result
+}
+
+// ---------------------------------------------------------------------------
 // Framing
 // ---------------------------------------------------------------------------
 
@@ -553,6 +837,61 @@ mod tests {
         let second = client.disconnect();
         assert_eq!(first.state, AiState::Offline);
         assert_eq!(second.state, AiState::Offline);
+    }
+
+    #[test]
+    fn control_client_requests_skip_progress_and_audio_frames() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let (kind, payload) = read_frame(&mut stream).unwrap();
+            assert_eq!(kind, KIND_JSON);
+            let hello: Value = serde_json::from_slice(&payload).unwrap();
+            assert_eq!(hello["type"], "hello");
+            write_json(
+                &mut stream,
+                &json!({
+                    "type": "ready",
+                    "protocol": PROTOCOL_VERSION,
+                    "backend": "rvc-onnx",
+                    "model": null,
+                    "sample_rate": 48_000,
+                    "chunk_frames": 1_920,
+                    "rtf": 1.0,
+                }),
+            )
+            .unwrap();
+
+            let (kind, payload) = read_frame(&mut stream).unwrap();
+            assert_eq!(kind, KIND_JSON);
+            let request: Value = serde_json::from_slice(&payload).unwrap();
+            assert_eq!(request["type"], "list_models");
+            // Noise first: progress + a stray audio frame must be skipped.
+            write_json(&mut stream, &json!({ "type": "progress", "stage": "base", "done": 0, "total": 1 })).unwrap();
+            write_frame(&mut stream, KIND_AUDIO, &0u32.to_le_bytes()).unwrap();
+            write_json(
+                &mut stream,
+                &json!({ "type": "models", "models": [], "presets": [], "dir": "x" }),
+            )
+            .unwrap();
+        });
+
+        let mut client = AiControlClient::connect("127.0.0.1", port, 48_000, 1_920).unwrap();
+        let reply = client
+            .request(&json!({ "type": "list_models" }), Duration::from_secs(2))
+            .unwrap();
+        assert_eq!(reply["type"], "models");
+        client.shutdown();
+        server.join().unwrap();
+
+        let progress = download_progress_snapshot();
+        assert_eq!(progress.stage, "base");
+        assert_eq!(progress.total, 1);
+        reset_download_progress();
     }
 
     #[test]

@@ -18,7 +18,10 @@ use tauri::{
 };
 
 use crate::engine::{
-    ai::{AiStatus, DEFAULT_HOST, DEFAULT_PORT},
+    ai::{
+        control_request, start_sidecar_process, stop_sidecar_process, voice_models_dir,
+        AiDownloadProgress, AiStatus, DEFAULT_HOST, DEFAULT_PORT,
+    },
     devices,
     graph::{MeterLevels, MixerParams},
     model::{AudioDeviceInfo, DriverStatus, EngineConfig, EngineStatus},
@@ -458,6 +461,135 @@ fn configure_ai_sidecar(
     state.ai().configure(config)
 }
 
+/// Realtime AI telemetry (latency, RTF, underruns) for the honest latency indicator.
+#[tauri::command]
+fn get_ai_telemetry(state: SharedEngine<'_>) -> Option<engine::ai_audio::AiTelemetry> {
+    state.ai_telemetry()
+}
+
+/// Voice-model library folder (Documents/Nexus-Mixer/VoiceModels).
+#[tauri::command]
+fn ai_models_dir() -> String {
+    voice_models_dir().display().to_string()
+}
+
+/// Scan the voice-model library through the sidecar (also returns the preset catalog).
+#[tauri::command]
+fn ai_list_models(
+    host: Option<String>,
+    port: Option<u16>,
+    dir: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let mut message = serde_json::json!({ "type": "list_models" });
+    if let Some(dir) = dir {
+        message["dir"] = serde_json::json!(dir);
+    }
+    control_request(
+        host.as_deref().unwrap_or(DEFAULT_HOST),
+        port.unwrap_or(DEFAULT_PORT),
+        message,
+        std::time::Duration::from_secs(20),
+    )
+}
+
+/// Download a voice model (`owner/repo::file.onnx`) into the library.
+/// Runs in the background; poll with [`ai_download_progress`].
+#[tauri::command]
+fn ai_download_model(
+    host: Option<String>,
+    port: Option<u16>,
+    dir: Option<String>,
+    model_ref: String,
+) -> Result<(), String> {
+    {
+        let progress = engine::ai::download_progress_snapshot();
+        if progress.active && progress.error.is_none() && !progress.stage.is_empty() {
+            // A previous download may have finished; active is only reset on error/new start.
+        }
+    }
+    engine::ai::reset_download_progress();
+    let host = host.unwrap_or_else(|| DEFAULT_HOST.to_string());
+    let port = port.unwrap_or(DEFAULT_PORT);
+    std::thread::spawn(move || {
+        let mut message = serde_json::json!({ "type": "download_model", "ref": model_ref });
+        if let Some(dir) = dir {
+            message["dir"] = serde_json::json!(dir);
+        }
+        let result = control_request(&host, port, message, std::time::Duration::from_secs(3600));
+        engine::ai::finish_download_progress(result);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn ai_download_progress() -> AiDownloadProgress {
+    engine::ai::download_progress_snapshot()
+}
+
+/// Copy a user-picked model file (.onnx/.pth/.index) into the library folder.
+#[tauri::command]
+fn ai_import_model(source: String, dir: Option<String>) -> Result<serde_json::Value, String> {
+    let target_dir = dir
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(voice_models_dir);
+    std::fs::create_dir_all(&target_dir)
+        .map_err(|error| format!("Не удалось создать папку моделей: {error}"))?;
+    let source_path = std::path::PathBuf::from(&source);
+    let extension = source_path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if !matches!(extension.as_str(), "onnx" | "pth" | "index" | "npy") {
+        return Err("Поддерживаются файлы .onnx, .pth, .index и .npy".into());
+    }
+    let file_name = source_path
+        .file_name()
+        .ok_or_else(|| "Некорректное имя файла".to_string())?
+        .to_os_string();
+    let target = target_dir.join(&file_name);
+    std::fs::copy(&source_path, &target)
+        .map_err(|error| format!("Не удалось скопировать модель: {error}"))?;
+    Ok(serde_json::json!({
+        "file": target.file_name().and_then(|n| n.to_str()).unwrap_or_default(),
+        "path": target.display().to_string(),
+        "backend": if extension == "onnx" { "onnx" } else { "pth" },
+    }))
+}
+
+/// Convert a complete audio file through the RVC engine (offline, no live feed).
+#[tauri::command]
+fn ai_convert_file(
+    host: Option<String>,
+    port: Option<u16>,
+    input: String,
+    output: String,
+    config: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let mut message = serde_json::json!({ "type": "convert_file", "input": input, "output": output });
+    if let Some(config) = config {
+        message["config"] = config;
+    }
+    control_request(
+        host.as_deref().unwrap_or(DEFAULT_HOST),
+        port.unwrap_or(DEFAULT_PORT),
+        message,
+        std::time::Duration::from_secs(1800),
+    )
+}
+
+/// Start the bundled sidecar process (tools/ai-sidecar/.venv, onnx backend).
+#[tauri::command]
+fn ai_start_sidecar(port: Option<u16>, models_dir: Option<String>) -> Result<String, String> {
+    start_sidecar_process(port.unwrap_or(DEFAULT_PORT), models_dir)
+}
+
+/// Stop the sidecar process previously started from the app.
+#[tauri::command]
+fn ai_stop_sidecar() -> String {
+    stop_sidecar_process()
+}
+
 #[cfg(test)]
 mod pad_wire_tests {
     use super::decode_base64;
@@ -550,6 +682,15 @@ pub fn run() {
             get_ai_status,
             ping_ai_sidecar,
             configure_ai_sidecar,
+            get_ai_telemetry,
+            ai_models_dir,
+            ai_list_models,
+            ai_download_model,
+            ai_download_progress,
+            ai_import_model,
+            ai_convert_file,
+            ai_start_sidecar,
+            ai_stop_sidecar,
             pad_load,
             pad_unload,
             pad_play,

@@ -199,6 +199,14 @@ impl EngineState {
             .map(|runtime| runtime.info().clone())
     }
 
+    /// Realtime AI telemetry while the engine runs; `None` when stopped.
+    pub fn ai_telemetry(&self) -> Option<super::ai_audio::AiTelemetry> {
+        self.runtime
+            .lock()
+            .as_ref()
+            .map(|runtime| runtime.ai_telemetry())
+    }
+
     pub fn start(&self) {
         self.running.store(true, Ordering::Release);
     }
