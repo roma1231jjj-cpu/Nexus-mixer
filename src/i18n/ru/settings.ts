@@ -73,6 +73,12 @@ export const settings = {
   'settings.about': 'О приложении',
   'settings.aboutText':
     'Виртуальный аудиомикшер с DSP-цепочками и локальной ИИ-конверсией голоса. Полный аналог Voicemeeter Banana с современным интерфейсом.',
+  'settings.exportPreset': 'Экспорт пресета (файл)',
+  'settings.importPreset': 'Импорт пресета (файл)',
+  'settings.exportDone': 'Полный пресет сохранён в файл',
+  'settings.importConfirm': 'Применить пресет «{name}»? Текущие настройки будут заменены (Ctrl+Z вернёт).',
+  'settings.importDone': 'Пресет «{name}» применён',
+  'settings.badPreset': 'Файл не похож на пресет Nexus-Mixer',
   'settings.resetAll': 'Сбросить всё',
   'settings.resetConfirm': 'Сбросить все каналы, пресеты и макросы к заводским настройкам?',
   'settings.resetDone': 'Настройки сброшены',

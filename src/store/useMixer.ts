@@ -50,6 +50,10 @@ interface MixerActions {
   setEngine: (patch: Partial<EngineSettings>) => void
   setRecorder: (patch: Partial<RecorderSettings>) => void
   setAi: (patch: Partial<AiSettings>) => void
+  /** Bulk setters used by the full-preset import (undo captures the pre-state). */
+  setMacros: (macros: MixerState['macros']) => void
+  setPresets: (presets: MixerState['presets']) => void
+  setMasterEq: (masterEq: MixerState['masterEq']) => void
   setMasterEqBand: (bandId: string, patch: Partial<EqBand>) => void
   setMasterEqEnabled: (enabled: boolean) => void
   setMasterGainDb: (gainDb: number) => void
@@ -408,6 +412,9 @@ export const useMixer = create<MixerStore>()(
       setEngine: (patch) => set((state) => ({ engine: { ...state.engine, ...patch } })),
       setRecorder: (patch) => set((state) => ({ recorder: { ...state.recorder, ...patch } })),
       setAi: (patch) => set((state) => ({ ai: { ...state.ai, ...patch } })),
+      setMacros: (macros) => set({ macros }),
+      setPresets: (presets) => set({ presets }),
+      setMasterEq: (masterEq) => set({ masterEq }),
       setMasterEqBand: (bandId, patch) =>
         set((state) => ({
           masterEq: state.masterEq.map((band) => (band.id === bandId ? { ...band, ...patch } : band)),

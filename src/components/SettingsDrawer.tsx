@@ -12,6 +12,7 @@ import { UpdateSettings } from './UpdateSettings'
 import { RichText } from './RichText'
 import { useT, useLang, useLocale } from '../i18n'
 import { useAppVersion } from '../lib/useAppVersion'
+import { applyFullPreset, exportFullPreset, validateFullPreset } from '../lib/fullPreset'
 
 export function SettingsDrawer() {
   const t = useT()
@@ -30,6 +31,37 @@ export function SettingsDrawer() {
   const setTheme = useMixer((s) => s.setTheme)
   const resetAll = useMixer((s) => s.resetAll)
   const notify = useUi((s) => s.notify)
+
+  const handleExportPreset = () => {
+    const file = exportFullPreset(`mixer-${new Date().toISOString().slice(0, 10)}`)
+    const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `nexus-mixer-${file.name}.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    notify(t('settings.exportDone'))
+  }
+
+  const handleImportPreset = () => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = '.json'
+    input.onchange = async () => {
+      const file = input.files?.[0]
+      if (!file) return
+      try {
+        const parsed = validateFullPreset(JSON.parse(await file.text()))
+        if (!window.confirm(t('settings.importConfirm', { name: parsed.name }))) return
+        applyFullPreset(parsed)
+        notify(t('settings.importDone', { name: parsed.name }))
+      } catch {
+        notify(t('settings.badPreset'))
+      }
+    }
+    input.click()
+  }
   const [busy, setBusy] = useState(false)
   const [motionPref, setMotionPref] = useState<MotionPref>(() => readMotionPref())
   const applyMotionPref = (pref: MotionPref) => {
@@ -410,6 +442,14 @@ export function SettingsDrawer() {
               <div className="about-meta">
                 <span>{t('brand.sign')}</span>
                 <span>{appVersion} · Tauri 2 · Rust</span>
+              </div>
+              <div className="preset-file-row">
+                <button type="button" className="btn small" onClick={handleExportPreset}>
+                  {t('settings.exportPreset')}
+                </button>
+                <button type="button" className="btn small" onClick={handleImportPreset}>
+                  {t('settings.importPreset')}
+                </button>
               </div>
               <button
                 type="button"

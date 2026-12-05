@@ -1977,3 +1977,16 @@ body {
   display: flex;
   gap: 6px;
 }
+
+/* full-preset export/import row in the About card */
+.preset-file-row {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.preset-file-row .btn {
+  flex: 1;
+  height: 32px;
+  font-size: 11.5px;
+}

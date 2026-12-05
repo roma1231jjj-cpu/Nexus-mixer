@@ -75,6 +75,12 @@ export const settings: Settings = {
   'settings.about': 'About',
   'settings.aboutText':
     'A virtual audio mixer with DSP chains and local AI voice conversion. A full Voicemeeter Banana alternative with a modern interface.',
+  'settings.exportPreset': 'Export preset (file)',
+  'settings.importPreset': 'Import preset (file)',
+  'settings.exportDone': 'Full preset saved to file',
+  'settings.importConfirm': 'Apply preset “{name}”? Current settings will be replaced (Ctrl+Z restores).',
+  'settings.importDone': 'Preset “{name}” applied',
+  'settings.badPreset': 'This file is not a Nexus-Mixer preset',
   'settings.resetAll': 'Reset everything',
   'settings.resetConfirm': 'Reset all channels, presets and macros to factory defaults?',
   'settings.resetDone': 'Settings reset',
