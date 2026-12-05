@@ -1,0 +1,303 @@
+/* ==========================================================================
+   Motion & depth pass
+   Loaded last so it can refine the visual language without fighting the
+   component stylesheets. Everything here is either compositor-friendly
+   (opacity/transform) or a one-shot entrance animation.
+   ========================================================================== */
+
+:root {
+  --motion-fast: 0.16s;
+  --motion-base: 0.26s;
+  --motion-slow: 0.5s;
+}
+
+/* ------------------------------- entrances ------------------------------- */
+
+@keyframes appIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes panelRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.app-shell {
+  animation: appIn 0.45s var(--ease) backwards;
+}
+
+.section-strips,
+.section-buses {
+  animation: panelRise 0.55s var(--ease) backwards;
+}
+
+.section-buses {
+  animation-delay: 0.06s;
+}
+
+.section-strips .strip,
+.section-buses .bus {
+  animation: cardIn 0.42s var(--ease) backwards;
+}
+
+.section-strips .strip:nth-child(1),
+.section-buses .bus:nth-child(1) {
+  animation-delay: 0.02s;
+}
+.section-strips .strip:nth-child(2),
+.section-buses .bus:nth-child(2) {
+  animation-delay: 0.05s;
+}
+.section-strips .strip:nth-child(3),
+.section-buses .bus:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.section-strips .strip:nth-child(4),
+.section-buses .bus:nth-child(4) {
+  animation-delay: 0.11s;
+}
+.section-strips .strip:nth-child(5),
+.section-buses .bus:nth-child(5) {
+  animation-delay: 0.14s;
+}
+.section-strips .strip:nth-child(6),
+.section-buses .bus:nth-child(6) {
+  animation-delay: 0.17s;
+}
+.section-strips .strip:nth-child(7),
+.section-buses .bus:nth-child(7) {
+  animation-delay: 0.2s;
+}
+.section-strips .strip:nth-child(8),
+.section-buses .bus:nth-child(8) {
+  animation-delay: 0.23s;
+}
+
+/* --------------------------------- cards --------------------------------- */
+
+.section-strips .strip,
+.section-buses .bus {
+  transition:
+    transform 0.3s var(--ease),
+    box-shadow 0.3s var(--ease),
+    border-color 0.3s var(--ease),
+    background 0.3s var(--ease);
+}
+
+.section-strips .strip:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    var(--rim),
+    0 26px 54px -30px rgba(0, 0, 0, 0.8),
+    0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.section-strips .strip.selected {
+  box-shadow:
+    var(--rim),
+    0 22px 48px -32px rgba(0, 0, 0, 0.85),
+    0 0 26px -8px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+.section-buses .bus:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    var(--rim),
+    0 22px 44px -30px rgba(0, 0, 0, 0.8),
+    0 0 0 1px color-mix(in srgb, var(--bus-color, var(--accent)) 24%, transparent);
+}
+
+/* A slow breathing accent on the selected channel: depth without noise. */
+@keyframes selectionPulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.section-strips .strip.selected::before {
+  animation: selectionPulse 2.8s ease-in-out infinite;
+}
+
+/* ------------------------------ micro press ------------------------------ */
+
+.tool-btn,
+.icon-btn,
+.mini-toggle,
+.route-chip,
+.matrix-cell,
+.bus-device,
+.strip-device {
+  transition:
+    transform var(--motion-fast) var(--ease),
+    color var(--motion-fast) var(--ease),
+    background var(--motion-fast) var(--ease),
+    border-color var(--motion-fast) var(--ease),
+    box-shadow var(--motion-fast) var(--ease);
+}
+
+.tool-btn:active,
+.icon-btn:active,
+.mini-toggle:active,
+.route-chip:active,
+.matrix-cell:active {
+  transform: scale(0.955);
+}
+
+.section-strips .route-chip.on {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent),
+    0 0 14px -5px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+@keyframes cellPop {
+  0% {
+    transform: scale(0.86);
+  }
+  60% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.matrix-cell.on {
+  animation: cellPop 0.24s var(--ease-snap);
+}
+
+.hfader-thumb {
+  transition:
+    transform 0.18s var(--ease),
+    box-shadow 0.18s var(--ease),
+    background 0.18s var(--ease);
+}
+
+.hfader:hover .hfader-thumb,
+.hfader:focus-visible .hfader-thumb {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--bus-color, var(--accent)) 40%, transparent),
+    0 0 14px -2px color-mix(in srgb, var(--bus-color, var(--accent)) 55%, transparent);
+}
+
+.hfader:active .hfader-thumb {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+/* -------------------------------- meters --------------------------------- */
+
+/*
+ * The track owns the gradient; `.meter-shade` is an opaque panel-coloured
+ * overlay scaled from the bottom. This keeps the green/amber/red stops anchored
+ * to the meter while the movement stays on the compositor.
+ */
+.meter {
+  background: linear-gradient(
+    0deg,
+    var(--good) 0%,
+    var(--good) 56%,
+    var(--warn) 80%,
+    var(--bad) 100%
+  );
+}
+
+.section-strips .strip-meters .meter {
+  background: linear-gradient(
+    0deg,
+    var(--good) 0%,
+    var(--good) 56%,
+    var(--warn) 80%,
+    var(--bad) 100%
+  );
+}
+
+.meter-shade {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--meter-off);
+  transform-origin: bottom;
+  pointer-events: none;
+}
+
+.meter-ticks {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 5px,
+    rgba(0, 0, 0, 0.36) 5px 6px
+  );
+  opacity: 0.8;
+}
+
+:root[data-theme='light'] .meter-ticks {
+  background: repeating-linear-gradient(
+    0deg,
+    transparent 0 5px,
+    rgba(15, 18, 24, 0.14) 5px 6px
+  );
+}
+
+.meter-peak {
+  transition: bottom 0.08s linear;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--text) 55%, transparent);
+}
+
+.bus-meter span {
+  background: linear-gradient(90deg, var(--good), var(--good) 55%, var(--accent-bright));
+  transition: transform 0.05s linear;
+}
+
+/* ---------------------------- reduced motion ----------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .section-strips,
+  .section-buses,
+  .section-strips .strip,
+  .section-buses .bus,
+  .matrix-cell.on,
+  .section-strips .strip.selected::before {
+    animation: none !important;
+  }
+
+  .strip,
+  .bus,
+  .route-chip,
+  .mini-toggle,
+  .tool-btn,
+  .icon-btn,
+  .matrix-cell,
+  .hfader-thumb,
+  .meter-peak {
+    transition: none !important;
+  }
+}

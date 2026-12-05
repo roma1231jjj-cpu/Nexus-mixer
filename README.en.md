@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.8 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.5.9 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -68,6 +68,25 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.5.9
+
+- **Devices can be unplugged live.** A missing input or output no longer stops
+  the engine: the unopenable stream is skipped and the master output moves to
+  another openable endpoint. A graph rebuild happens only when the clock master
+  is lost or a device returns, so meters and faders never freeze.
+- **Selecting a cable no longer kills the sound.** A 350 ms start retry survives
+  `AUDCLNT_E_DEVICE_IN_USE` during the WASAPI endpoint hand-off.
+- **Noise suppression without the gurgle.** The gate uses a mean-square envelope
+  with a 2 ms attack, a 150–400 ms release and a soft knee instead of hard
+  open/close.
+- **Quick setup reaches every cable.** Echo, width and limiter apply to every
+  bus the selected source is routed to.
+- **Meters and motion.** A held peak with 24 dB/s release plus UI interpolation,
+  one `requestAnimationFrame` for every meter, an anchored gradient; staggered
+  card entrances, smooth hover and a selected-channel glow.
+- **Performance.** `Strip` and `Bus` are memoised, meter polling never overlaps
+  itself and pauses while the window is hidden.
 
 ## What is new in 0.5.8
 
@@ -264,9 +283,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.8_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.8_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.8-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.5.9_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.5.9_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.5.9-portable.zip` | portable `.exe` + README |
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).

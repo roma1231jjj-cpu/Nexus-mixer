@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use cpal::platform::{WasapiDevice, WasapiHost};
-use cpal::traits::{DeviceTrait, HostTrait};
+use cpal::traits::HostTrait;
 
 use super::model::{AudioDeviceInfo, DeviceKind, EngineApi};
 

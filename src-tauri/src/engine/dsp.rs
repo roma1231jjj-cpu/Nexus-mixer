@@ -355,11 +355,20 @@ impl Default for GateParams {
 }
 
 /// Downward expander with hold. Silent input decays to `range_db`.
+///
+/// The level is tracked as a mean-square envelope rather than a peak follower:
+/// a peak detector drops between syllables, so the gate reopened on every word
+/// and chopped the tail of the phrase ("gurgling"). The envelope release is
+/// deliberately slower than the user's gate release, and the closed state is
+/// approached through a soft knee, so the attenuation fades in instead of
+/// switching on and off.
 #[derive(Debug, Clone)]
 pub struct Gate {
     sample_rate: f32,
     params: GateParams,
-    detector: EnvelopeFollower,
+    env: f32,
+    env_attack: f32,
+    env_release: f32,
     state: GateState,
     hold_remaining: u32,
     hold_samples: u32,
@@ -374,7 +383,9 @@ impl Gate {
         let mut gate = Self {
             sample_rate: sr,
             params,
-            detector: EnvelopeFollower::new(sr, 0.2, 20.0),
+            env: 0.0,
+            env_attack: 1.0,
+            env_release: 1.0,
             state: GateState::Open,
             hold_remaining: 0,
             hold_samples: 0,
@@ -391,6 +402,13 @@ impl Gate {
         self.hold_samples = (params.hold_ms.max(0.0) * 0.001 * self.sample_rate) as u32;
         self.attack_coeff = time_coeff(params.attack_ms, self.sample_rate);
         self.release_coeff = time_coeff(params.release_ms, self.sample_rate);
+        // Detector times are independent of the audible gate ramps: a 2 ms
+        // attack still catches the first phoneme, while a slow release keeps the
+        // envelope from collapsing in the gaps between words. Short user
+        // releases (60-80 ms) are the main source of "gurgling", so the detector
+        // never runs faster than 150 ms.
+        self.env_attack = time_coeff(2.0, self.sample_rate);
+        self.env_release = time_coeff(params.release_ms.max(150.0).min(400.0), self.sample_rate);
     }
 
     pub fn params(&self) -> GateParams {
@@ -403,7 +421,15 @@ impl Gate {
 
     #[inline]
     pub fn process(&mut self, x: f32) -> f32 {
-        let level_db = linear_to_db(self.detector.process(x.abs()));
+        let square = x * x;
+        let coeff = if square > self.env {
+            self.env_attack
+        } else {
+            self.env_release
+        };
+        self.env += coeff * (square - self.env);
+        let level_db = linear_to_db(self.env.sqrt().max(1e-7));
+
         let open_threshold = self.params.threshold_db + self.params.hysteresis_db;
         let close_threshold = self.params.threshold_db - self.params.hysteresis_db;
 
@@ -424,8 +450,16 @@ impl Gate {
             self.state = GateState::Closed;
         }
 
+        // Soft knee: just below the close threshold the gate is almost open, and
+        // it only reaches `range_db` a knee's width further down. Combined with
+        // the attack/release ramps this keeps quiet consonants intact instead of
+        // chopping them.
+        let knee = (self.params.hysteresis_db * 2.0).clamp(3.0, 12.0);
+        let floor = db_to_linear(self.params.range_db).clamp(0.0, 1.0);
         let target = if self.state == GateState::Closed {
-            db_to_linear(self.params.range_db)
+            let t = ((level_db - (close_threshold - knee)) / knee).clamp(0.0, 1.0);
+            let open = t * t * (3.0 - 2.0 * t);
+            floor + (1.0 - floor) * open
         } else {
             1.0
         };
@@ -439,7 +473,7 @@ impl Gate {
     }
 
     pub fn reset(&mut self) {
-        self.detector.reset();
+        self.env = 0.0;
         self.state = GateState::Open;
         self.hold_remaining = 0;
         self.gain = 1.0;

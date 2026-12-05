@@ -37,6 +37,7 @@
 
   --track: rgba(255, 255, 255, 0.08);
   --track-strong: rgba(255, 255, 255, 0.15);
+  --meter-off: #0a0c10;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -76,6 +77,7 @@
 
   --track: rgba(15, 18, 24, 0.1);
   --track-strong: rgba(15, 18, 24, 0.18);
+  --meter-off: #e4e7ee;
 }
 
 body {

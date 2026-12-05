@@ -174,6 +174,13 @@ export async function restartEngine(): Promise<EngineActionResult> {
     useMixer.getState().setRuntimeInfo(null)
     useMixer.getState().setRecorderStatus(null)
     publishMeterLevels(null)
+    const first = await startEngine()
+    if (first.ok) return first
+    // WASAPI releases an endpoint a moment after the old stream is dropped.
+    // Starting immediately after a stop can hit AUDCLNT_E_DEVICE_IN_USE on a
+    // cable that is perfectly fine; one short retry avoids dropping the engine
+    // on a transient hand-off.
+    await new Promise((resolve) => setTimeout(resolve, 350))
     return await startEngine()
   } finally {
     busyDepth -= 1

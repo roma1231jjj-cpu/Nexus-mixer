@@ -15,6 +15,7 @@ import './styles/studio.css'
 import './styles/console-v2.css'
 
 import './styles/lang.css'
+import './styles/motion.css'
 
 // Re-apply the persisted theme before the first paint. `?theme=studio|light|dark`
 // keeps theme previews and screenshots deterministic.

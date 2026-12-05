@@ -398,7 +398,14 @@ export function useEngineBridge(): void {
         // A device that came back needs a graph rebuild too: normalization
         // kept its id while it was gone, so the plan did not change.
         const returned = [...missingDevices].filter((id) => known.has(id) && referenced.includes(id))
-        const needsRestart = lost.length > 0 || returned.length > 0
+        // Only a lost *master* output actually stops the engine: every other
+        // endpoint is skipped while the graph keeps running, and its stream is
+        // reopened when the device returns. Restarting on any unplug made the
+        // meters and faders freeze for a few seconds for no reason.
+        const masterBus = useMixer.getState().engine.clockMaster as BusId
+        const masterDevice = useMixer.getState().buses[masterBus]?.deviceId ?? ''
+        const lostMaster = masterDevice !== '' && lost.includes(masterDevice)
+        const needsRestart = lostMaster || returned.length > 0
 
         normalizeDevices(devices)
         useMixer.setState({ devices })
@@ -426,7 +433,7 @@ export function useEngineBridge(): void {
           // Keep the old missing set when the restart was throttled or another
           // restart is in flight. Clearing it here made a returned microphone
           // a one-shot event that could be lost before the graph was rebuilt.
-          restartAccepted = maybeRestart(t('engine.reasonLost'))
+          restartAccepted = maybeRestart(t('engine.reasonLost'), lostMaster)
           if (restartAccepted) missingDevices = new Set(lost)
         } else {
           missingDevices = new Set(lost)
@@ -509,11 +516,16 @@ export function useEngineBridge(): void {
     let lastAiPing = 0
     let lastFrames = -1
     let stalledPolls = 0
+    let metersInFlight = false
 
     const pollStatus = window.setInterval(() => {
       void engineBridge.getStatus().then((status) => {
         if (!status || cancelled) return
         applyEngineStatus(status)
+        // When the engine stops outside `stopEngine` (watchdog, device loss),
+        // the meter poll is skipped; publish silence once so the bars fall
+        // instead of freezing at their last level.
+        if (!status.running) publishMeterLevels(null)
 
         // A device change queued while the engine was starting applies as soon
         // as the engine is running again, independently of who started it.
@@ -565,8 +577,14 @@ export function useEngineBridge(): void {
     }, 1000)
 
     const pollMeters = window.setInterval(() => {
+      if (cancelled || document.hidden || metersInFlight) return
+      if (!useMixer.getState().status.running) return
+      metersInFlight = true
       void engineBridge.getMeterLevels().then((levels) => {
+        metersInFlight = false
         if (!cancelled) publishMeterLevels(levels)
+      }).catch(() => {
+        metersInFlight = false
       })
     }, 50)
 

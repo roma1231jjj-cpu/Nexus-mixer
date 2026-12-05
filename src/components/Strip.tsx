@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useRef } from 'react'
 import { Mic, Music2, Globe, Monitor, Gamepad2, AudioLines } from '../ui/icons'
 import { useMixer } from '../store/useMixer'
 import { useUi } from '../store/useUi'
@@ -26,7 +26,7 @@ const SCALE = [12, 0, -12, -24, -36, -48, -60]
 
 const scalePos = (value: number) => ((FADER_MAX - value) / (FADER_MAX - FADER_MIN)) * 100
 
-export function Strip({ id }: { id: StripId }) {
+export const Strip = memo(function Strip({ id }: { id: StripId }) {
   const t = useT()
   const strip = useMixer((s) => s.strips[id])
   const selected = useMixer((s) => s.selectionKind === 'strip' && s.selectedStripId === id)
@@ -220,4 +220,4 @@ export function Strip({ id }: { id: StripId }) {
       </div>
     </article>
   )
-}
+})

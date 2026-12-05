@@ -52,21 +52,30 @@ fn get_engine_status(state: SharedEngine<'_>) -> EngineStatus {
 /// If the engine is running, only audio-affecting changes restart the streams;
 /// tray/autostart switches are applied silently.
 #[tauri::command]
-fn set_engine_config(
+async fn set_engine_config(
     config: EngineConfig,
-    state: SharedEngine<'_>,
+    state: tauri::State<'_, Arc<EngineState>>,
 ) -> Result<EngineStatus, String> {
-    let previous = state.config();
-    let was_running = state.is_engine_running();
-    let restart = was_running && previous.audio_changed(&config);
-    if restart {
-        state.stop_engine();
-    }
-    state.set_config(config);
-    if restart {
-        state.start_engine(state.config(), state.mixer_snapshot())?;
-    }
-    Ok(state.status())
+    // Stopping and restarting the graph closes and reopens every WASAPI
+    // endpoint, which takes seconds. It must never run on the IPC/main thread,
+    // otherwise the whole window (faders included) freezes while the devices
+    // are rebuilt.
+    let engine = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let previous = engine.config();
+        let was_running = engine.is_engine_running();
+        let restart = was_running && previous.audio_changed(&config);
+        if restart {
+            engine.stop_engine();
+        }
+        engine.set_config(config);
+        if restart {
+            engine.start_engine(engine.config(), engine.mixer_snapshot())?;
+        }
+        Ok(engine.status())
+    })
+    .await
+    .map_err(|error| format!("Не удалось применить настройки аудио: {error}"))?
 }
 
 /// Store the last mixer snapshot and, when the engine is live, publish it as
@@ -108,10 +117,23 @@ async fn start_engine(state: SharedEngine<'_>) -> Result<EngineStatus, String> {
 }
 
 #[tauri::command]
-fn stop_engine(state: SharedEngine<'_>) -> EngineStatus {
-    state.stop_engine();
-    tracing::info!("engine stop requested");
-    state.status()
+async fn stop_engine(state: SharedEngine<'_>) -> Result<EngineStatus, String> {
+    // Dropping the runtime joins the audio thread and lets WASAPI release every
+    // stream, which can take a moment with a dozen endpoints. Do it off the main
+    // thread so the UI keeps responding while the graph shuts down.
+    let engine = Arc::clone(state.inner());
+    let fallback = Arc::clone(&engine);
+    Ok(
+        match tauri::async_runtime::spawn_blocking(move || {
+            engine.stop_engine();
+            engine.status()
+        })
+        .await
+        {
+            Ok(status) => status,
+            Err(_) => fallback.status(),
+        },
+    )
 }
 
 /// Latest peak levels (dBFS) for the five strips and five buses.

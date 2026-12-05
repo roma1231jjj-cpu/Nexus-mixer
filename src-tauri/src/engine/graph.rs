@@ -1024,6 +1024,11 @@ pub struct MixerGraph {
     bus_accumulator: [(f32, f32); BUSES],
     strip_peak: [f32; STRIPS],
     bus_peak: [f32; BUSES],
+    /// Meter ballistics: held dB value published to the UI. A raw per-block
+    /// peak sampled by a 20 Hz poller looked like random spikes; the held value
+    /// falls at a fixed dB/s so the bar moves smoothly between polls.
+    strip_meter_db: [f32; STRIPS],
+    bus_meter_db: [f32; BUSES],
     /// Taps the source strip through the realtime AI path when armed.
     ai: Option<AiAudioState>,
     /// Index of the strip the AI path converts (post-DSP signal).
@@ -1048,6 +1053,8 @@ impl MixerGraph {
             bus_accumulator: [(0.0, 0.0); BUSES],
             strip_peak: [0.0; STRIPS],
             bus_peak: [0.0; BUSES],
+            strip_meter_db: [linear_to_db(0.0); STRIPS],
+            bus_meter_db: [linear_to_db(0.0); BUSES],
             ai: None,
             ai_source: None,
             voice: VoiceFx::new(sample_rate),
@@ -1203,19 +1210,35 @@ impl MixerGraph {
     }
 
     /// Copy accumulated peaks into the shared meter bank and reset them.
-    pub fn publish_meters(&mut self, meters: &MeterBank) {
+    ///
+    /// `frames` is the block length that produced these peaks. The published
+    /// value is a held peak with a fixed release, so the UI poll (20 Hz) sees a
+    /// smooth envelope instead of one random block out of every ten.
+    pub fn publish_meters(&mut self, meters: &MeterBank, frames: usize) {
+        const RELEASE_DB_PER_SEC: f32 = 24.0;
+        let decay = RELEASE_DB_PER_SEC * frames as f32 / self.sample_rate.max(1.0);
         for index in 0..STRIPS {
-            meters.strips[index].store(
-                linear_to_db(self.strip_peak[index]).to_bits(),
-                Ordering::Relaxed,
-            );
+            let peak_db = linear_to_db(self.strip_peak[index]);
+            let held = self.strip_meter_db[index];
+            let next = if peak_db > held {
+                peak_db
+            } else {
+                (held - decay).max(linear_to_db(0.0))
+            };
+            self.strip_meter_db[index] = next;
+            meters.strips[index].store(next.to_bits(), Ordering::Relaxed);
             self.strip_peak[index] = 0.0;
         }
         for index in 0..BUSES {
-            meters.buses[index].store(
-                linear_to_db(self.bus_peak[index]).to_bits(),
-                Ordering::Relaxed,
-            );
+            let peak_db = linear_to_db(self.bus_peak[index]);
+            let held = self.bus_meter_db[index];
+            let next = if peak_db > held {
+                peak_db
+            } else {
+                (held - decay).max(linear_to_db(0.0))
+            };
+            self.bus_meter_db[index] = next;
+            meters.buses[index].store(next.to_bits(), Ordering::Relaxed);
             self.bus_peak[index] = 0.0;
         }
     }
@@ -1241,6 +1264,8 @@ impl MixerGraph {
         self.bus_accumulator = [(0.0, 0.0); BUSES];
         self.strip_peak = [0.0; STRIPS];
         self.bus_peak = [0.0; BUSES];
+        self.strip_meter_db = [linear_to_db(0.0); STRIPS];
+        self.bus_meter_db = [linear_to_db(0.0); BUSES];
     }
 }
 
@@ -1510,7 +1535,7 @@ mod tests {
         for _ in 0..8 {
             graph.process_frame(&inputs);
         }
-        graph.publish_meters(&meters);
+        graph.publish_meters(&meters, 8);
         let levels = meters.snapshot();
 
         assert!(levels.strips[0] > -12.0, "strip = {}", levels.strips[0]);

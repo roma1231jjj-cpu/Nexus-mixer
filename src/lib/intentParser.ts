@@ -10,6 +10,11 @@ import { t, type TKey } from '../i18n'
 
 export interface ParamChange {
   descriptionKey: TKey
+  /**
+   * Which target the change belongs to. Strip changes follow the selected
+   * channel, bus changes follow the cables that channel feeds.
+   */
+  scope?: 'strip' | 'bus'
   /** Apply this change to the selected strip/bus. Returns list of changed params. */
   apply(strip: Strip, bus: Bus, ctx: ApplyCtx): string[]
 }
@@ -87,6 +92,7 @@ const INTENTS: { words: string[]; changes: ParamChange[] }[] = [
     changes: [
       {
         descriptionKey: 'intent.echo.delay',
+        scope: 'bus',
         apply(_strip, bus, ctx) {
           ctx.setBusFx(bus.id, { delayMs: 90 })
           return ['Bus delay 90 ms']
@@ -94,6 +100,7 @@ const INTENTS: { words: string[]; changes: ParamChange[] }[] = [
       },
       {
         descriptionKey: 'intent.echo.width',
+        scope: 'bus',
         apply(_strip, bus, ctx) {
           ctx.setBusFx(bus.id, { width: 130 })
           return ['Bus width 130%']
@@ -276,6 +283,7 @@ const INTENTS: { words: string[]; changes: ParamChange[] }[] = [
     changes: [
       {
         descriptionKey: 'intent.width',
+        scope: 'bus',
         apply(_strip, bus, ctx) {
           ctx.setBusFx(bus.id, { width: 140 })
           return ['Bus width 140%']
@@ -290,6 +298,7 @@ const INTENTS: { words: string[]; changes: ParamChange[] }[] = [
     changes: [
       {
         descriptionKey: 'intent.limiter',
+        scope: 'bus',
         apply(_strip, bus, ctx) {
           ctx.setBusFx(bus.id, { limiter: { ...bus.fx.limiter, enabled: true, ceiling: -1.5, release: 80 } })
           return ['Bus limiter enabled (ceiling -1.5 dB)']
@@ -361,21 +370,30 @@ export function parseIntent(text: string): ParsedIntent[] {
 }
 
 /**
- * Apply parsed intents to the selected strip/bus.
+ * Apply parsed intents to the selected channel and every bus it feeds.
+ * Strip changes are applied once when a channel is the target; bus changes
+ * (echo, width, limiter) are applied to each target bus, so "add echo" reaches
+ * every cable instead of only the cable that happened to be selected.
  * Returns a summary string.
  */
 export function applyIntents(
   intents: ParsedIntent[],
   strip: Strip,
-  bus: Bus,
+  buses: Bus[],
   ctx: ApplyCtx,
+  kind: 'strip' | 'bus' = 'strip',
 ): { summary: string; details: string[] } {
   const details: string[] = []
 
   for (const intent of intents) {
     for (const change of intent.changes) {
-      const changed = change.apply(strip, bus, ctx)
-      details.push(...changed)
+      if (change.scope === 'bus') {
+        for (const bus of buses) {
+          details.push(...change.apply(strip, bus, ctx))
+        }
+      } else if (kind === 'strip' && buses.length > 0) {
+        details.push(...change.apply(strip, buses[0], ctx))
+      }
     }
   }
 

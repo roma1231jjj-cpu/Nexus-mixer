@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { memo, useRef } from 'react'
 import { useMixer, isStripAudible, stripVcaState } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
@@ -23,7 +23,7 @@ function activeSources(busId: BusId, strips: Record<StripId, any>, soloActive: b
 /** Physical outputs keep the device name: it is the actual hardware label. */
 const isLockedName = (id: BusId) => id.startsWith('A')
 
-export function Bus({ id, variant = 'cable' }: { id: BusId; variant?: 'main' | 'cable' }) {
+export const Bus = memo(function Bus({ id, variant = 'cable' }: { id: BusId; variant?: 'main' | 'cable' }) {
   const t = useT()
   const bus = useMixer((s) => s.buses[id])
   const selected = useMixer((s) => s.selectionKind === 'bus' && s.selectedBusId === id)
@@ -209,4 +209,4 @@ export function Bus({ id, variant = 'cable' }: { id: BusId; variant?: 'main' | '
       </footer>
     </article>
   )
-}
+})

@@ -619,6 +619,26 @@ fn accepts_fixed_buffer(
         .is_ok()
 }
 
+/// Probe whether an endpoint can be opened at all. The master is picked before
+/// its real renderer is built, so a master that was unplugged or is held in
+/// exclusive mode is skipped instead of failing the whole graph.
+fn can_open_output(device: &cpal::Device, supported: &SupportedStreamConfig) -> bool {
+    let format = supported.sample_format();
+    if !convertible(format) {
+        return false;
+    }
+    let config = supported.config();
+    device
+        .build_output_stream_raw(
+            &config,
+            format,
+            |_: &mut cpal::Data, _: &OutputCallbackInfo| {},
+            stream_error,
+            None,
+        )
+        .is_ok()
+}
+
 fn build_output_stream<F>(
     device: &cpal::Device,
     supported: &SupportedStreamConfig,
@@ -877,7 +897,7 @@ impl MasterRenderer {
         if input_underrun && self.warmup == 0 {
             self.stats.underruns.fetch_add(1, Ordering::Relaxed);
         }
-        self.graph.publish_meters(&self.meters);
+        self.graph.publish_meters(&self.meters, frames);
         self.stats
             .frames
             .fetch_add(frames as u64, Ordering::Relaxed);
@@ -1014,42 +1034,65 @@ fn build_engine(
         .iter()
         .position(|id| *id == config.clock_master)
         .unwrap_or(0);
-    let mut master_position = outputs
+    // Choose the clock master among the endpoints that can actually be opened.
+    // The preferred bus goes first, then endpoints that support the requested
+    // rate, then the rest: an unplugged or busy master must not stop the mixer
+    // when another output is still available.
+    let mut ranked: Vec<(bool, bool, usize)> = outputs
         .iter()
-        .position(|output| output.bus == preferred_bus)
-        .unwrap_or(0);
+        .enumerate()
+        .map(|(index, output)| {
+            (
+                output.bus == preferred_bus,
+                pick_config_at(&output.device, config.sample_rate, false).is_some(),
+                index,
+            )
+        })
+        .collect();
+    ranked.sort_by_key(|(preferred, exact, index)| (!*preferred, !*exact, *index));
 
-    // A 44.1 kHz default speaker would drag the whole graph to 44.1 kHz, and
-    // many USB microphones plus VAC capture pins only expose 48 kHz. When the
-    // selected master cannot run at the requested rate, promote another output
-    // that can instead of silently losing every input.
-    if pick_config_at(&outputs[master_position].device, config.sample_rate, false).is_none() {
-        if let Some(position) = outputs
-            .iter()
-            .position(|output| pick_config_at(&output.device, config.sample_rate, false).is_some())
-        {
-            if position != master_position {
-                warnings.push(format!(
-                    "{}: не поддерживает {} Гц — мастер перенесён на «{}»",
-                    BUS_IDS[outputs[master_position].bus],
-                    config.sample_rate,
-                    outputs[position].name
-                ));
-                master_position = position;
-            }
+    let mut master_choice: Option<(usize, SupportedStreamConfig)> = None;
+    for (_, _, index) in ranked {
+        let Some(supported) =
+            pick_config_preferred(&outputs[index].device, config.sample_rate, false)
+        else {
+            warnings.push(format!(
+                "{}: «{}» не поддерживает ни один конвертируемый формат вывода — шина пропущена",
+                BUS_IDS[outputs[index].bus], outputs[index].name
+            ));
+            continue;
+        };
+        if !can_open_output(&outputs[index].device, &supported) {
+            warnings.push(format!(
+                "{}: «{}» не открывается — шина пропущена",
+                BUS_IDS[outputs[index].bus], outputs[index].name
+            ));
+            continue;
         }
+        master_choice = Some((index, supported));
+        break;
+    }
+    let Some((master_position, master_config)) = master_choice else {
+        bail!("ни одно выходное устройство не открылось — проверьте кабели и занятость устройств");
+    };
+
+    if outputs[master_position].bus != preferred_bus {
+        warnings.push(format!(
+            "{}: мастер перенесён на «{}»",
+            BUS_IDS[preferred_bus], outputs[master_position].name
+        ));
+    }
+    if master_config.sample_rate().0 != config.sample_rate {
+        warnings.push(format!(
+            "{}: не поддерживает {} Гц — мастер работает на {} Гц",
+            BUS_IDS[outputs[master_position].bus],
+            config.sample_rate,
+            master_config.sample_rate().0
+        ));
     }
 
     outputs.swap(0, master_position);
     let master = outputs.remove(0);
-
-    let master_config = pick_config_preferred(&master.device, config.sample_rate, false)
-        .ok_or_else(|| {
-            anyhow!(
-                "шина-мастер «{}» не поддерживает ни один конвертируемый формат вывода",
-                master.name
-            )
-        })?;
     let clock_rate = master_config.sample_rate().0;
     let buffer_size = config.buffer_size.max(32);
     let master_channels = master_config.channels() as usize;
@@ -1122,7 +1165,7 @@ fn build_engine(
         let stats_factory = Arc::clone(&stats);
         let prime_frames = clock_rate as usize;
 
-        let stream = build_input_stream(&device, &supported, || {
+        let stream = match build_input_stream(&device, &supported, || {
             let ring = Arc::clone(&ring_factory);
             let stats = Arc::clone(&stats_factory);
             let mut resampler = StereoResampler::new(source_rate, clock_rate);
@@ -1155,8 +1198,19 @@ fn build_engine(
                     });
                 }
             })
-        })
-        .with_context(|| format!("не удалось открыть вход «{name}»"))?;
+        }) {
+            Ok(stream) => stream,
+            // One endpoint that cannot be opened (unplugged between the
+            // enumeration and the open, held in exclusive mode, VB-CABLE 16ch
+            // already busy) must not take the whole mixer down: the remaining
+            // channels keep playing and the reason is reported as a warning.
+            Err(error) => {
+                warnings.push(format!(
+                    "{id}: не удалось открыть вход «{name}» — {error:#}"
+                ));
+                continue;
+            }
+        };
 
         // Do not start capture yet: opening a dozen output streams can take
         // longer than the input ring, and filling it before the master runs
@@ -1170,6 +1224,7 @@ fn build_engine(
     if input_streams.is_empty() {
         warnings.push("нет доступных входных устройств — шины будут в тишине".into());
     }
+    let mut started_inputs: Vec<Stream> = Vec::new();
 
     // --- bus rings for follower outputs ------------------------------------
     // Resolve follower formats *before* the master stream starts so we never
@@ -1276,16 +1331,26 @@ fn build_engine(
         let stats_factory = Arc::clone(&stats);
         let ring_factory = ring.clone();
 
-        let stream = build_output_stream(&output.device, &supported, buffer_size, || {
+        let built = build_output_stream(&output.device, &supported, buffer_size, || {
             let mut renderer = FollowerRenderer {
                 ring: ring_factory.clone(),
                 stats: Arc::clone(&stats_factory),
                 channels,
             };
             Box::new(move |data: &mut [f32], _: &OutputCallbackInfo| renderer.process(data))
-        })
-        .with_context(|| format!("не удалось открыть выход «{}»", output.name))?;
-        let (stream, fallback) = stream;
+        });
+        let (stream, fallback) = match built {
+            Ok(stream) => stream,
+            // The bus keeps its settings and stays silent until the endpoint can
+            // be opened; the master and the other buses are not affected.
+            Err(error) => {
+                warnings.push(format!(
+                    "{}: не удалось открыть выход «{}» — шина пропущена ({error:#})",
+                    BUS_IDS[output.bus], output.name
+                ));
+                continue;
+            }
+        };
         if fallback {
             buffer_fallback = true;
             tracing::warn!(
@@ -1299,9 +1364,13 @@ fn build_engine(
             ));
         }
 
-        stream
-            .play()
-            .with_context(|| format!("не удалось запустить выход «{}»", output.name))?;
+        if let Err(error) = stream.play() {
+            warnings.push(format!(
+                "{}: не удалось запустить выход «{}» — шина пропущена ({error})",
+                BUS_IDS[output.bus], output.name
+            ));
+            continue;
+        }
         // The master may start pushing into this bus ring from now on: its
         // occupancy measurements only make sense with a live consumer.
         armed.store(true, Ordering::Relaxed);
@@ -1310,10 +1379,14 @@ fn build_engine(
 
     // Capture starts last, once the master is already consuming frames, so the
     // input rings never overflow while WASAPI is still opening outputs.
-    for stream in &input_streams {
-        stream
-            .play()
-            .with_context(|| "не удалось запустить входной поток")?;
+    for stream in input_streams {
+        if let Err(error) = stream.play() {
+            warnings.push(format!(
+                "не удалось запустить входной поток — канал останется в тишине ({error})"
+            ));
+            continue;
+        }
+        started_inputs.push(stream);
     }
 
     // Let the first callbacks prime every follower ring (44.1 kHz USB outputs
@@ -1325,13 +1398,13 @@ fn build_engine(
     let info = RuntimeInfo {
         sample_rate: clock_rate,
         buffer_size,
-        input_streams: input_streams.len(),
+        input_streams: started_inputs.len(),
         output_streams: output_streams.len(),
         warnings,
         buffer_fallback,
     };
 
-    let mut streams = input_streams;
+    let mut streams = started_inputs;
     streams.extend(output_streams);
     Ok((streams, info))
 }

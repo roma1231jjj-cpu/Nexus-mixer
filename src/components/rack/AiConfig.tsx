@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { RotateCcw, Sparkles, Wand2 } from '../../ui/icons'
-import type { EqBand } from '../../types'
+import type { Bus, EqBand } from '../../types'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'
 import { parseIntent, applyIntents, type ParsedIntent } from '../../lib/intentParser'
@@ -10,6 +10,7 @@ export function AiConfig() {
   const t = useT()
   const strip = useMixer((s) => s.strips[s.selectedStripId])
   const bus = useMixer((s) => s.buses[s.selectedBusId])
+  const buses = useMixer((s) => s.buses)
   const selectionKind = useMixer((s) => s.selectionKind)
   const setStrip = useMixer((s) => s.setStrip)
   const setStripFx = useMixer((s) => s.setStripFx)
@@ -71,7 +72,21 @@ export function AiConfig() {
       notify,
     }
 
-    const result = applyIntents(parsed, strip, bus, ctx)
+    const targetBuses =
+      selectionKind === 'bus'
+        ? [bus]
+        : Object.entries(strip.routing)
+            .filter(([, route]) => route.on)
+            .map(([id]) => buses[id as keyof typeof buses])
+            .filter((target): target is Bus => Boolean(target))
+
+    const result = applyIntents(
+      parsed,
+      strip,
+      targetBuses.length > 0 ? targetBuses : [bus],
+      ctx,
+      selectionKind,
+    )
     setAppliedSummary(result.summary)
     notify(result.summary)
     setBusy(false)
