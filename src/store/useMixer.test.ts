@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMixer } from '../store/useMixer'
 import type { StripId } from '../types'
-import { captureSnapshot, validateSceneSnapshot, type SceneSnapshot } from '../lib/sceneSnapshot'
+import { captureSnapshot, validateSceneSnapshot, applySnapshot, type SceneSnapshot } from '../lib/sceneSnapshot'
+import { captureMixer } from '../lib/undoRedo'
 
 type Store = ReturnType<typeof useMixer.getState>
 
@@ -264,5 +265,78 @@ describe('removeSource', () => {
     // groups are pruned) — but the removed id must be gone either way.
     const group = state().vcaGroups.find((g) => g.id === groupId)
     expect(group?.strips ?? []).not.toContain(id)
+  })
+})
+
+describe('logic fixes D08-13', () => {
+  const findInput = (): string => state().devices.find((d) => d.kind === 'input')?.id ?? 'in:test'
+
+  const sceneCtx = () => {
+    const s = state()
+    return {
+      setStrip: s.setStrip as never,
+      setStripFx: s.setStripFx as never,
+      setBus: s.setBus as never,
+      setBusFx: s.setBusFx as never,
+      setBusEqBand: s.setBusEqBand as never,
+      setStripEqBand: s.setStripEqBand as never,
+      toggleRoute: s.toggleRoute as never,
+      setRoute: s.setRoute as never,
+      setMasterEqBand: s.setMasterEqBand as never,
+      setMasterEqEnabled: s.setMasterEqEnabled,
+      setMasterGainDb: s.setMasterGainDb,
+      setVcaGroups: s.setVcaGroups as never,
+      setEngine: s.setEngine as never,
+      setAi: s.setAi as never,
+      panic: {
+        latched: () => s.isPanicLatched(),
+        discard: s.discardPanicLatch,
+      },
+    }
+  }
+
+  it('a scene apply breaks the PANIC latch and its mutes win (sceneSnapshot path)', () => {
+    // Baseline: everything unmuted; capture a scene snapshot.
+    const snap = captureSnapshot('before', state() as never)
+    expect(snap.strips.hw1.mute).toBe(false)
+
+    // Latch PANIC: every strip muted, snapshot stored.
+    state().addMacro()
+    const macroId = state().macros[state().macros.length - 1].id
+    state().updateMacro(macroId, { label: 'PANIC', action: { type: 'panic' } })
+    state().runMacro(macroId)
+    expect(state().isPanicLatched()).toBe(true)
+    expect(state().strips.hw1.mute).toBe(true)
+
+    // The scene brings its own mutes: the latch must not swallow them.
+    expect(() => applySnapshot(snap, sceneCtx() as never)).not.toThrow()
+    expect(state().strips.hw1.mute).toBe(false)
+    expect(state().isPanicLatched()).toBe(false)
+  })
+
+  it('captures sourceCount so undo can restore a removed source', () => {
+    const added = state().addSource(findInput(), 'Тест')
+    expect(added).not.toBeNull()
+    const snapshot = captureMixer(state())
+    expect(snapshot.sourceCount).toBe(6)
+    state().removeSource(added!)
+    expect(state().sourceCount).toBe(5)
+    const snapshot2 = captureMixer(state())
+    expect(snapshot2.sourceCount).toBe(5)
+  })
+
+  it('removeSource works while PANIC is latched without corrupting mutes', () => {
+    state().addMacro()
+    const macroId = state().macros[state().macros.length - 1].id
+    state().updateMacro(macroId, { label: 'PANIC', action: { type: 'panic' } })
+    state().runMacro(macroId)
+    expect(state().strips.hw2.mute).toBe(true)
+
+    const added = state().addSource(findInput(), 'Уходим')
+    state().removeSource(added!)
+    expect(state().sourceCount).toBe(5)
+    // PANIC is still latched and mutes are untouched by the removal.
+    expect(state().isPanicLatched()).toBe(true)
+    expect(state().strips.hw2.mute).toBe(true)
   })
 })

@@ -77,6 +77,12 @@ interface MixerActions {
    * only source that cannot be removed.
    */
   removeSource: (id: StripId) => void
+  /** Undo support: restore the visible-source count after an undo of a removal. */
+  setSourceCount: (count: number) => void
+  /** True while PANIC owns every mute (a scene must break this latch). */
+  isPanicLatched: () => boolean
+  /** Drop the PANIC latch WITHOUT restoring the pre-panic mutes (a scene brings its own). */
+  discardPanicLatch: () => void
 
   resetAll: () => void
 
@@ -913,6 +919,19 @@ export const useMixer = create<MixerStore>()(
         momentarySnapshots.clear()
         const fresh = makeInitialState()
         set({ ...fresh, theme: get().theme })
+        // Undo history from before a full reset must not revive the old
+        // mixer state on the next Ctrl+Z.
+        window.dispatchEvent(new Event('nexus-mixer:reset'))
+      },
+
+      setSourceCount: (count) =>
+        set({ sourceCount: Math.max(1, Math.min(count, STRIP_ORDER.length)) }),
+
+      isPanicLatched: () => panicSnapshot !== null,
+
+      discardPanicLatch: () => {
+        panicSnapshot = null
+        storePanicSnapshot(null)
       },
     }),
     {

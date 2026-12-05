@@ -39,6 +39,11 @@ export interface MixerSnapshotState {
   masterEqEnabled: boolean
   masterGainDb: number
   vcaGroups: VcaGroup[]
+  /**
+   * Visible-source count. An undo after `removeSource` must bring the removed
+   * source back into view, not just restore its (hidden) strip config.
+   */
+  sourceCount?: number
 }
 
 /** Kept as an alias so existing imports keep working. */
@@ -58,6 +63,7 @@ type MixerSource = {
   masterEqEnabled: boolean
   masterGainDb: number
   vcaGroups: VcaGroup[]
+  sourceCount?: number
 }
 
 export function captureMixer(state: MixerSource): MixerSnapshotState {
@@ -97,6 +103,7 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     masterEqEnabled: state.masterEqEnabled,
     masterGainDb: state.masterGainDb,
     vcaGroups: structuredClone(state.vcaGroups),
+    ...(typeof state.sourceCount === 'number' ? { sourceCount: state.sourceCount } : {}),
   }
 }
 

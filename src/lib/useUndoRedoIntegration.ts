@@ -22,7 +22,7 @@ const isTyping = (target: EventTarget | null): boolean => {
  * the value a control had before the drag.
  */
 export function useUndoRedoIntegration() {
-  const { capture, undo, redo, canUndo, canRedo } = useUndoRedo()
+  const { capture, undo, redo, canUndo, canRedo, reset } = useUndoRedo()
   const timerRef = useRef<number | null>(null)
   const pendingRef = useRef<MixerSnapshotState | null>(null)
   const applyingRef = useRef(false)
@@ -31,6 +31,17 @@ export function useUndoRedoIntegration() {
   useEffect(() => {
     const state = useMixer.getState()
     fingerprintRef.current = mixerFingerprint(state)
+
+    // "Reset all" starts a clean history: the pre-reset stack is dropped.
+    const onReset = () => {
+      pendingRef.current = null
+      if (timerRef.current) {
+        window.clearTimeout(timerRef.current)
+        timerRef.current = null
+      }
+      reset()
+    }
+    window.addEventListener('nexus-mixer:reset', onReset)
 
     const unsubscribe = useMixer.subscribe((next, previous) => {
       if (applyingRef.current) return
@@ -54,8 +65,9 @@ export function useUndoRedoIntegration() {
     return () => {
       unsubscribe()
       if (timerRef.current) window.clearTimeout(timerRef.current)
+      window.removeEventListener('nexus-mixer:reset', onReset)
     }
-  }, [capture])
+  }, [capture, reset])
 
   const currentSnapshot = useCallback((): MixerSnapshotState => captureMixer(useMixer.getState()), [])
 
@@ -99,6 +111,9 @@ export function useUndoRedoIntegration() {
       state.setMasterEqEnabled(snapshot.masterEqEnabled)
       state.setMasterGainDb(snapshot.masterGainDb)
       state.setVcaGroups(structuredClone(snapshot.vcaGroups))
+      if (typeof snapshot.sourceCount === 'number') {
+        state.setSourceCount(snapshot.sourceCount)
+      }
     } finally {
       fingerprintRef.current = mixerFingerprint(useMixer.getState())
       applyingRef.current = false

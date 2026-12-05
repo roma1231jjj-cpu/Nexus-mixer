@@ -54,6 +54,10 @@ export function ScenePanel() {
       setVcaGroups: setVcaGroups as never,
       setEngine: setEngine as never,
       setAi: setAi as never,
+      panic: {
+        latched: () => useMixer.getState().isPanicLatched(),
+        discard: () => useMixer.getState().discardPanicLatch(),
+      },
     })
     // Visible confirmation: the console breathes once when a scene lands.
     const board = document.querySelector('.board')
