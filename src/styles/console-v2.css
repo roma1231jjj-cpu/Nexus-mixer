@@ -329,9 +329,25 @@ body {
 }
 
 .icon-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 6px;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+
+/* v2 states for the toolbar icon buttons (settings gear et al.), 4/8 grid */
+.toolbar .icon-btn:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+  border-color: var(--stroke);
+}
+
+.toolbar .icon-btn:active {
+  transform: translateY(1px) scale(0.96);
+}
+
+.toolbar .icon-btn:focus-visible {
+  outline: 0;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 75%, transparent), 0 0 0 4px var(--accent-soft);
 }
 
 .tool-tabs {
