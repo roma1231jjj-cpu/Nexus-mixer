@@ -861,7 +861,7 @@
   flex-direction: column;
   border-radius: var(--radius-xl);
   overflow: hidden;
-  animation: slideIn 0.28s var(--ease);
+  animation: slideIn 0.2s var(--ease);
 }
 
 @keyframes slideIn {
@@ -979,7 +979,7 @@
   border-radius: 99px;
   font-size: 11px;
   color: var(--text);
-  animation: toastIn 0.24s var(--ease-snap);
+  animation: toastIn 0.18s var(--ease);
 }
 
 @keyframes toastIn {
@@ -1557,7 +1557,7 @@
   max-height: 220px;
   overflow-y: auto;
   backdrop-filter: blur(20px);
-  animation: dropIn 0.12s var(--ease) both;
+  animation: dropIn 0.15s var(--ease) both;
 }
 
 @keyframes dropIn {

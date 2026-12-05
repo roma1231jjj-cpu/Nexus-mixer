@@ -1019,7 +1019,7 @@ body {
   place-items: center;
   padding: 4vh 4vw;
   background: rgba(5, 6, 7, 0.64);
-  animation: veilIn 0.16s ease both;
+  animation: veilIn 0.16s var(--ease) both;
 }
 
 :root[data-theme='light'] .dialog-backdrop,
@@ -1387,7 +1387,7 @@ body {
   border: 0;
   background: rgba(5, 6, 7, 0.6);
   cursor: default;
-  animation: veilIn 0.16s ease both;
+  animation: veilIn 0.16s var(--ease) both;
 }
 
 :root[data-theme='light'] .rack-scrim {
@@ -1445,6 +1445,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+/* rack tab swap: quick fade + shift, skipped under prefers-reduced-motion */
+@keyframes panelIn {
+  from {
+    transform: translateY(6px);
+    opacity: 0;
+  }
+}
+
+.rack-body > * {
+  animation: panelIn 0.18s var(--ease) both;
 }
 
 .rack-target {
