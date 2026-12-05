@@ -68,6 +68,8 @@ export function SpectrumAnalyzer({
 
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
+      // Keep-alive rack panes stay mounted while hidden — burn nothing there.
+      if (canvas.offsetParent === null) return
       const t = now / 1000
       const live = active ? meterTarget(source) : 0
       const target = active

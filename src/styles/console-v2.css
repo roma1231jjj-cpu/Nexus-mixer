@@ -1516,6 +1516,19 @@ body {
   animation: panelIn 0.24s var(--ease) both;
 }
 
+/* keep-alive panes: only the active one takes space; [hidden] must win over
+   any display set by other stylesheets */
+.rack-pane[hidden] {
+  display: none !important;
+}
+
+.rack-pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 /* One-shot console glow when a scene snapshot lands (ScenePanel). */
 @keyframes sceneApplied {
   0% {

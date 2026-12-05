@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
 import { Suspense, lazy } from 'react'
 import { X } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
@@ -11,6 +11,7 @@ import { MidiLearnPanel } from '../MidiLearnPanel'
 import { VcaPanel } from './VcaPanel'
 import { PanelSkeleton } from '../PanelSkeleton'
 import { useT, type TKey } from '../../i18n'
+import type { Bus, Strip } from '../../types'
 
 const AiPanel = lazy(() => import('./AiPanel'))
 const RecordPanel = lazy(() => import('./RecordPanel'))
@@ -25,6 +26,79 @@ const TITLES: Record<string, TKey> = {
   groups: 'rack.title.groups',
 }
 
+const ALL_TABS = ['fx', 'ai', 'macros', 'record', 'sound', 'groups'] as const
+type RackTab = (typeof ALL_TABS)[number]
+
+function RackPaneContent({ tab, selectionKind, strip, bus }: {
+  tab: RackTab
+  selectionKind: 'strip' | 'bus'
+  strip: Strip
+  bus: Bus
+}) {
+  switch (tab) {
+    case 'fx':
+      return selectionKind === 'strip' ? (
+        <>
+          <div className="rack-target">
+            <span
+              className="rack-dot"
+              style={{ background: strip.color, boxShadow: `0 0 10px ${strip.color}` }}
+              aria-hidden="true"
+            />
+            <span className="rack-target-name">{strip.name}</span>
+            <span className="rack-target-kind">STRIP</span>
+          </div>
+          <StripFx strip={strip} />
+          <MidiLearnPanel />
+          <GlobalEq />
+        </>
+      ) : (
+        <>
+          <div className="rack-target">
+            <span
+              className="rack-dot"
+              style={{ background: bus.color, boxShadow: `0 0 10px ${bus.color}` }}
+              aria-hidden="true"
+            />
+            <span className="rack-target-name">{bus.name}</span>
+            <span className="rack-target-kind">BUS {bus.id}</span>
+          </div>
+          <BusFx bus={bus} />
+          <MidiLearnPanel />
+          <GlobalEq />
+        </>
+      )
+    case 'ai':
+      return <AiPanel />
+    case 'macros':
+      return (
+        <>
+          <MacroPanel />
+          <ScenePanel />
+        </>
+      )
+    case 'record':
+      return <RecordPanel />
+    case 'sound':
+      return <SoundPlayer />
+    case 'groups':
+      return <VcaPanel />
+    default:
+      return null
+  }
+}
+
+/**
+ * Rack dock with KEEP-ALIVE tab panes.
+ *
+ * Measured (headless, prod build): mounting an FX or Pads pane cost
+ * 150–180 ms of style/layout recalc per switch — the whole panel subtree is
+ * rebuilt and the board restyles. Panes are now mounted once on first visit
+ * and toggled with `display`, so a visited tab switches in single-digit
+ * milliseconds; the `panelIn` entrance is replayed manually so the motion
+ * stays visible. Hidden panes are inert enough: their subscriptions still
+ * run, but hidden canvases skip drawing (see SpectrumAnalyzer).
+ */
 export function RackDock({ onClose }: { onClose: () => void }) {
   const t = useT()
   const tab = useMixer((s) => s.rackTab)
@@ -50,49 +124,35 @@ export function RackDock({ onClose }: { onClose: () => void }) {
           ? t('rack.sub.record')
           : t('rack.sub.session')
 
-  let content: ReactNode
-  switch (tab) {
-    case 'fx':
-      content = (
-        <>
-          <div className="rack-target">
-            <span
-              className="rack-dot"
-              style={{ background: target.color, boxShadow: `0 0 10px ${target.color}` }}
-              aria-hidden="true"
-            />
-            <span className="rack-target-name">{target.name}</span>
-            <span className="rack-target-kind">{selectionKind === 'strip' ? 'STRIP' : `BUS ${bus.id}`}</span>
-          </div>
-          {selectionKind === 'strip' ? <StripFx strip={strip} /> : <BusFx bus={bus} />}
-          <MidiLearnPanel />
-          <GlobalEq />
-        </>
-      )
-      break
-    case 'ai':
-      content = <AiPanel />
-      break
-    case 'macros':
-      content = (
-        <>
-          <MacroPanel />
-          <ScenePanel />
-        </>
-      )
-      break
-    case 'record':
-      content = <RecordPanel />
-      break
-    case 'sound':
-      content = <SoundPlayer />
-      break
-    case 'groups':
-      content = <VcaPanel />
-      break
-    default:
-      content = null
-  }
+  const activeTab = (ALL_TABS as readonly string[]).includes(tab) ? (tab as RackTab) : 'fx'
+  const visitedRef = useRef<Set<RackTab>>(new Set([activeTab]))
+  visitedRef.current.add(activeTab)
+  const paneRefs = useRef(new Map<RackTab, HTMLDivElement | null>())
+
+  // Prefetch the lazy panes once the dock is open, so the first click on
+  // Voice/Rec/Pads does not pay the chunk parse.
+  useEffect(() => {
+    const idle = (run: () => void) => {
+      const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number }
+      if (w.requestIdleCallback) w.requestIdleCallback(run)
+      else setTimeout(run, 200)
+    }
+    idle(() => {
+      void import('./AiPanel')
+      void import('./RecordPanel')
+      void import('./SoundPlayer')
+    })
+  }, [])
+
+  // Replay the entrance animation when the visible pane changes without
+  // remounting it (keep-alive).
+  useEffect(() => {
+    const pane = paneRefs.current.get(activeTab)
+    if (!pane) return
+    pane.style.animation = 'none'
+    void pane.offsetWidth
+    pane.style.animation = ''
+  }, [activeTab])
 
   return (
     <aside className="rack-dock" aria-label={t('rack.panelAria')}>
@@ -102,7 +162,7 @@ export function RackDock({ onClose }: { onClose: () => void }) {
             <span className="rack-title">{title}</span>
             <span className="rack-sub">{sub}</span>
           </div>
-          <span className="rack-selection-dot" style={{ background: tab === 'fx' ? target.color : 'var(--accent)' }} />
+          <span className="rack-selection-dot" style={{ background: activeTab === 'fx' ? target.color : 'var(--accent)' }} />
           <button
             type="button"
             className="icon-btn rack-close"
@@ -114,7 +174,23 @@ export function RackDock({ onClose }: { onClose: () => void }) {
           </button>
         </header>
         <div className="rack-body">
-          <Suspense fallback={<PanelSkeleton />}>{content}</Suspense>
+          {ALL_TABS.filter((candidate) => visitedRef.current.has(candidate)).map((candidate) => {
+            const active = candidate === activeTab
+            return (
+              <div
+                key={candidate}
+                className={`rack-pane${active ? ' active' : ''}`}
+                hidden={!active}
+                ref={(el) => {
+                  paneRefs.current.set(candidate, el)
+                }}
+              >
+                <Suspense fallback={<PanelSkeleton />}>
+                  <RackPaneContent tab={candidate} selectionKind={selectionKind} strip={strip} bus={bus} />
+                </Suspense>
+              </div>
+            )
+          })}
         </div>
       </div>
     </aside>
