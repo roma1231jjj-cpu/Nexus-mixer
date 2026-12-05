@@ -1509,6 +1509,25 @@ mod tests {
     }
 
     #[test]
+    fn mono_then_pan_keeps_the_pan_working() {
+        // Mono must happen BEFORE the pan law: a mono'd strip panned hard
+        // left feeds only the left output (and vice versa), while a mono'd
+        // strip centred feeds both at half power.
+        let mut graph = MixerGraph::new(SR);
+        let mut strip = strip_with_route("A1");
+        strip.mono = true;
+        strip.pan = -1.0;
+        graph.apply_params(&params_with_strip("hw1", strip).to_graph());
+
+        let mut inputs = silence();
+        inputs[0] = (1.0, 0.5);
+        let out = graph.process_frame(&inputs);
+        // mid = 0.75, panned hard left: everything on the left output.
+        assert!((out[0].0 - 0.75).abs() < 1e-3);
+        assert!(out[0].1.abs() < 1e-3);
+    }
+
+    #[test]
     fn bus_gain_is_applied() {
         let mut graph = MixerGraph::new(SR);
         let mut params = params_with_strip("hw1", strip_with_route("A1"));
