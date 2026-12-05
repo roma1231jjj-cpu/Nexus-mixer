@@ -120,7 +120,7 @@ try {
     tag_name = $tag
     target_commitish = "main"
     name = "Nexus-Mixer $version"
-    body = if ($Notes) { $Notes } else { (Get-Content CHANGELOG.md -Raw) }
+    body = if ($Notes) { $Notes } else { [IO.File]::ReadAllText((Join-Path $root "CHANGELOG.md"), [Text.Encoding]::UTF8) }
     draft = $false
     prerelease = $false
   } | ConvertTo-Json -Depth 5
