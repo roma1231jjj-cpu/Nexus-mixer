@@ -1,4 +1,16 @@
 import type { MeterRefs } from '../../audio/useMeter'
+import { METER_TICKS_DB, posFromDb } from '../../audio/meterScale'
+
+/** Thin marks every 6 dB, rendered above the shade like a hardware VU scale. */
+function MeterTicks() {
+  return (
+    <>
+      {METER_TICKS_DB.map((db) => (
+        <i key={db} className="meter-tick" style={{ bottom: `${(posFromDb(db) * 100).toFixed(2)}%` }} />
+      ))}
+    </>
+  )
+}
 
 /**
  * Two vertical meters fed by `useMeter` refs.
@@ -14,10 +26,12 @@ export function StereoMeter({ meter }: { meter: MeterRefs }) {
       <div className="meter">
         <span className="meter-shade" ref={meter.left} style={{ transform: 'scaleY(1)' }} />
         <span className="meter-peak" ref={meter.peakLeft} style={{ bottom: '0%' }} />
+        <MeterTicks />
       </div>
       <div className="meter">
         <span className="meter-shade" ref={meter.right} style={{ transform: 'scaleY(1)' }} />
         <span className="meter-peak" ref={meter.peakRight} style={{ bottom: '0%' }} />
+        <MeterTicks />
       </div>
     </div>
   )
@@ -46,10 +60,12 @@ export function BusMeterV({ meter }: { meter: MeterRefs }) {
       <div className="bus-meter-track">
         <span ref={meter.left} />
         <i ref={meter.peakLeft} />
+        <MeterTicks />
       </div>
       <div className="bus-meter-track">
         <span ref={meter.right} />
         <i ref={meter.peakRight} />
+        <MeterTicks />
       </div>
     </div>
   )

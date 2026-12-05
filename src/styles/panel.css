@@ -681,7 +681,7 @@
 .section-buses .bus-meter span {
   flex: 1;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--good) 0%, var(--good) 70%, var(--warn) 88%, var(--bad) 100%);
+  background: linear-gradient(90deg, var(--good) 0%, var(--good) 58%, var(--warn) 66%, var(--bad) 80%, var(--bad) 100%);
   transform-origin: left;
 }
 
@@ -709,7 +709,7 @@
   position: absolute;
   inset: auto 0 0 0;
   height: 0;
-  background: linear-gradient(0deg, var(--good) 0%, var(--good) 62%, var(--warn) 82%, var(--bad) 100%);
+  background: linear-gradient(0deg, var(--good) 0%, var(--good) 58%, var(--warn) 66%, var(--bad) 80%, var(--bad) 100%);
 }
 
 .section-buses .bus-meter-track > i {

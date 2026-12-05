@@ -44,14 +44,20 @@ export function publishMeterLevels(levels: MeterLevels | null): void {
   frame = levels
 }
 
+/** Raw engine level in dBFS for the requested channel, `null` without live data. */
+export function meterLevelDb(source: MeterSource | undefined): number | null {
+  if (!live) return null
+  if (!source) return 0
+  const levels = source.kind === 'strip' ? frame.strips : frame.buses
+  return levels[source.index] ?? SILENCE_DB
+}
+
 /**
  * Target meter position in 0..1 for the requested channel, or `null` when the
  * UI should fall back to the browser simulation.
  */
 export function meterTarget(source: MeterSource | undefined): number | null {
-  if (!live) return null
-  if (!source) return 0
-  const levels = source.kind === 'strip' ? frame.strips : frame.buses
-  const db = levels[source.index] ?? SILENCE_DB
+  const db = meterLevelDb(source)
+  if (db === null) return null
   return Math.max(0, Math.min(1, (db - METER_FLOOR_DB) / -METER_FLOOR_DB))
 }

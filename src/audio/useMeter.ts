@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { clamp } from '../lib/format'
-import { meterTarget, type MeterSource } from './meterBus'
+import { posFromDb } from './meterScale'
+import { meterLevelDb, type MeterSource } from './meterBus'
 import { subscribeMeter } from './meterLoop'
 
 export interface MeterRefs {
@@ -11,10 +11,15 @@ export interface MeterRefs {
   db: React.RefObject<HTMLSpanElement | null>
 }
 
-/** Ballistics in seconds; the engine already releases peaks at 24 dB/s. */
-const ATTACK_TAU = 0.015
-const RELEASE_TAU = 0.25
-const PEAK_FALL_PER_SEC = 0.42
+/**
+ * Ballistics in seconds, applied in the dB domain so both the fill and the
+ * PK hold read true levels. 8 ms attack / 180 ms release reads as "responsive"
+ * on speech transients without flicker.
+ */
+const ATTACK_TAU = 0.008
+const RELEASE_TAU = 0.18
+/** PK hold falls at 20 dB/s, matching the classic PPM convention. */
+const PEAK_FALL_DB_PER_SEC = 20
 
 const alpha = (delta: number, tau: number): number => 1 - Math.exp(-delta / tau)
 
@@ -26,6 +31,8 @@ const alpha = (delta: number, tau: number): number => 1 - Math.exp(-delta / tau)
  * All meters share one requestAnimationFrame loop; smoothing is frame-rate
  * independent, and vertical bars move through `scaleY` on a top-anchored
  * shade so the compositor does the work instead of the layout engine.
+ * Positions go through `posFromDb` so the compressed scale (red from −6 dB)
+ * is identical for fill, peak marker and readout.
  */
 export const useMeter = (
   active: boolean,
@@ -40,12 +47,12 @@ export const useMeter = (
   const db = useRef<HTMLSpanElement | null>(null)
 
   useEffect(() => {
-    let levelL = 0
-    let levelR = 0
-    let holdL = 0
-    let holdR = 0
-    let wroteL = -1
-    let wroteR = -1
+    let levelL = -90
+    let levelR = -90
+    let holdL = -90
+    let holdR = -90
+    let wrotePosL = -1
+    let wrotePosR = -1
     let wrotePeakL = -1
     let wrotePeakR = -1
     let wroteDb = ''
@@ -54,26 +61,22 @@ export const useMeter = (
 
     return subscribeMeter((now, delta) => {
       const t = (now - started) / 1000
-      let targetL = 0
-      let targetR = 0
+      let targetL = -90
+      let targetR = -90
 
       if (active) {
-        const real = meterTarget(source)
-        if (real !== null) {
-          targetL = real
-          targetR = real
+        const realL = meterLevelDb(source)
+        if (realL !== null) {
+          targetL = realL
+          targetR = realL
         } else {
-          const voice =
-            0.52 +
-            0.22 * Math.sin(t * 2.1 + seed * 1.7) +
-            0.12 * Math.sin(t * 5.3 + seed * 2.3) +
-            0.07 * Math.sin(t * 11.9 + seed * 3.1)
+          // Deterministic voice-like simulation in the dB domain: speech
+          // sits around −20 dBFS with syllable peaks brushing −6.
+          const voice = 0.52 + 0.22 * Math.sin(t * 2.1 + seed * 1.7) + 0.12 * Math.sin(t * 5.3 + seed * 2.3)
           const syllables = Math.pow(Math.max(0, Math.sin(t * 3.4 + seed)), 2.5) * 0.24
-          // Deterministic texture: a jittering random() made the demo bars look
-          // broken when the real engine was not available.
           const texture = 0.035 * Math.sin(t * 37.0 + seed * 5.7)
-          targetL = clamp(voice + syllables + texture, 0.02, 1)
-          targetR = clamp(voice + syllables * 0.92 - texture, 0.02, 1)
+          targetL = -55 + Math.max(0, Math.min(1, voice + syllables + texture)) * 52
+          targetR = -55 + Math.max(0, Math.min(1, voice + syllables * 0.92 - texture)) * 52
         }
       }
 
@@ -82,17 +85,22 @@ export const useMeter = (
       levelL += (targetL - levelL) * (targetL > levelL ? up : down)
       levelR += (targetR - levelR) * (targetR > levelR ? up : down)
 
-      const fall = delta * PEAK_FALL_PER_SEC
+      const fall = delta * PEAK_FALL_DB_PER_SEC
       holdL = Math.max(levelL, holdL - fall)
       holdR = Math.max(levelR, holdR - fall)
 
-      const resting = !active && levelL < 0.0008 && levelR < 0.0008 && holdL < 0.0008 && holdR < 0.0008
+      const posL = posFromDb(levelL)
+      const posR = posFromDb(levelR)
+      const peakPosL = posFromDb(holdL)
+      const peakPosR = posFromDb(holdR)
+
+      const resting = !active && holdL < -59.7 && holdR < -59.7
       if (resting) {
-        if (wroteL !== 0) {
+        if (wrotePosL !== 0) {
           if (left.current) left.current.style.transform = 'scaleY(1)'
           if (right.current) right.current.style.transform = 'scaleY(1)'
-          wroteL = 0
-          wroteR = 0
+          wrotePosL = 0
+          wrotePosR = 0
         }
         if (wrotePeakL !== 0) {
           if (peakLeft.current) peakLeft.current.style.bottom = '0%'
@@ -107,31 +115,33 @@ export const useMeter = (
         return
       }
 
+      // Every frame writes the compositor transform; the tiny threshold only
+      // skips rounds where the serialized value would be identical anyway.
       if (orientation === 'horizontal') {
-        if (left.current && Math.abs(levelL - wroteL) > 0.0015) {
-          left.current.style.transform = `scaleX(${levelL.toFixed(3)})`
-          wroteL = levelL
+        if (left.current && Math.abs(posL - wrotePosL) > 0.0005) {
+          left.current.style.transform = `scaleX(${posL.toFixed(4)})`
+          wrotePosL = posL
         }
-        if (right.current && Math.abs(levelR - wroteR) > 0.0015) {
-          right.current.style.transform = `scaleX(${levelR.toFixed(3)})`
-          wroteR = levelR
+        if (right.current && Math.abs(posR - wrotePosR) > 0.0005) {
+          right.current.style.transform = `scaleX(${posR.toFixed(4)})`
+          wrotePosR = posR
         }
       } else {
-        if (left.current && Math.abs(levelL - wroteL) > 0.0015) {
-          left.current.style.transform = `scaleY(${(1 - levelL).toFixed(3)})`
-          wroteL = levelL
+        if (left.current && Math.abs(posL - wrotePosL) > 0.0005) {
+          left.current.style.transform = `scaleY(${(1 - posL).toFixed(4)})`
+          wrotePosL = posL
         }
-        if (right.current && Math.abs(levelR - wroteR) > 0.0015) {
-          right.current.style.transform = `scaleY(${(1 - levelR).toFixed(3)})`
-          wroteR = levelR
+        if (right.current && Math.abs(posR - wrotePosR) > 0.0005) {
+          right.current.style.transform = `scaleY(${(1 - posR).toFixed(4)})`
+          wrotePosR = posR
         }
-        if (peakLeft.current && Math.abs(holdL - wrotePeakL) > 0.0015) {
-          peakLeft.current.style.bottom = `${(holdL * 100).toFixed(1)}%`
-          wrotePeakL = holdL
+        if (peakLeft.current && Math.abs(peakPosL - wrotePeakL) > 0.0005) {
+          peakLeft.current.style.bottom = `${(peakPosL * 100).toFixed(2)}%`
+          wrotePeakL = peakPosL
         }
-        if (peakRight.current && Math.abs(holdR - wrotePeakR) > 0.0015) {
-          peakRight.current.style.bottom = `${(holdR * 100).toFixed(1)}%`
-          wrotePeakR = holdR
+        if (peakRight.current && Math.abs(peakPosR - wrotePeakR) > 0.0005) {
+          peakRight.current.style.bottom = `${(peakPosR * 100).toFixed(2)}%`
+          wrotePeakR = peakPosR
         }
       }
 
@@ -139,8 +149,8 @@ export const useMeter = (
       // readout and avoids re-layout on every animation frame.
       if (db.current && now - lastDbAt > 100) {
         lastDbAt = now
-        const peakDb = -60 + holdL * 60
-        const text = holdL < 0.01 ? 'PK −∞' : `PK ${peakDb > 0 ? '+' : ''}${peakDb.toFixed(1)}`
+        const peak = Math.max(holdL, holdR)
+        const text = peak < -59 ? 'PK −∞' : `PK ${peak > 0 ? '+' : ''}${peak.toFixed(1)}`
         if (text !== wroteDb) {
           db.current.textContent = text
           wroteDb = text
