@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useMixer } from './useMixer'
-import type { MixerState } from '../types'
+import { removeSourceConfirmSkipped } from '../lib/removeConfirm'
+import type { MixerState, StripId } from '../types'
 
 type RackTab = MixerState['rackTab']
 
@@ -8,11 +9,15 @@ interface UiState {
   rackOpen: boolean
   guideOpen: boolean
   toast: { id: number; text: string } | null
+  /** Strip awaiting removal confirmation (RemoveSourceDialog). */
+  removeCandidate: StripId | null
   setRackOpen: (open: boolean) => void
   toggleRack: () => void
   openRack: (tab?: RackTab) => void
   setGuideOpen: (open: boolean) => void
   notify: (text: string) => void
+  requestRemoveSource: (id: StripId) => void
+  closeRemoveSource: () => void
 }
 
 let toastCounter = 0
@@ -46,6 +51,15 @@ export const useUi = create<UiState>((set) => ({
     set({ rackOpen: true })
   },
   setGuideOpen: (guideOpen) => set({ guideOpen }),
+  removeCandidate: null,
+  requestRemoveSource: (id) => {
+    if (removeSourceConfirmSkipped()) {
+      useMixer.getState().removeSource(id)
+      return
+    }
+    set({ removeCandidate: id })
+  },
+  closeRemoveSource: () => set({ removeCandidate: null }),
   notify: (text) => {
     const id = ++toastCounter
     set({ toast: { id, text } })

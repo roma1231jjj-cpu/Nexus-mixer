@@ -7,6 +7,7 @@ import { Bus } from './components/Bus'
 import { MultiSelectBar } from './components/MultiSelectBar'
 import { StatusBar } from './components/StatusBar'
 import { AddSourceDialog } from './components/AddSourceDialog'
+import { RemoveSourceDialog } from './components/RemoveSourceDialog'
 import { PanelSkeleton } from './components/PanelSkeleton'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -310,6 +311,7 @@ export default function App() {
         </Suspense>
       ) : null}
       <AddSourceDialog open={addSourceOpen} onClose={() => setAddSourceOpen(false)} />
+      <RemoveSourceDialog />
       {cableSetupOpen ? (
         <Suspense fallback={<PanelSkeleton variant="dialog" />}>
           <CableSetupDialog open={cableSetupOpen} onClose={() => setCableSetupOpen(false)} />

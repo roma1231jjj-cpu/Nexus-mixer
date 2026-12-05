@@ -20,7 +20,7 @@ import type {
   Theme,
   VcaGroup,
 } from '../types'
-import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, makeBuses, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
+import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, defaultRouting, makeBuses, makeEmptyStrip, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
 
 interface MixerActions {
   setTheme: (theme: Theme) => void
@@ -70,6 +70,13 @@ interface MixerActions {
 
   /** Reveal the next empty source slot and assign an input device. */
   addSource: (deviceId: string, name?: string) => StripId | null
+  /**
+   * Remove a source: everything to its right shifts one slot left, the last
+   * slot returns to a blank strip, and engine-facing state (device, routing,
+   * VCA membership) is released. `hw1` is the anchored primary input and the
+   * only source that cannot be removed.
+   */
+  removeSource: (id: StripId) => void
 
   resetAll: () => void
 
@@ -482,6 +489,41 @@ export const useMixer = create<MixerStore>()(
           selectionKind: 'strip',
         })
         return id
+      },
+
+      removeSource: (id) => {
+        const state = get()
+        const count = state.sourceCount
+        const idx = STRIP_ORDER.indexOf(id)
+        if (count <= 1 || idx < 0 || idx >= count || id === 'hw1') return
+
+        const strips = { ...state.strips }
+        // Shift every source to the right of the removed one one slot left, so
+        // the visible order is stable and the count simply shrinks.
+        for (let i = idx; i < count - 1; i += 1) {
+          const target = STRIP_ORDER[i]
+          const next = strips[STRIP_ORDER[i + 1]]
+          // Routing anchors its presets to the slot id (hw1 → A1), so a moved
+          // strip gets the fresh default routes for its new slot instead of
+          // silently pointing another source at the same endpoints.
+          strips[target] = { ...next, id: target, routing: defaultRouting(target) }
+        }
+        const vacated = STRIP_ORDER[count - 1]
+        strips[vacated] = makeEmptyStrip(vacated)
+
+        set({
+          strips,
+          sourceCount: count - 1,
+          multiSelectedStripIds: state.multiSelectedStripIds.filter((sid) => sid !== id),
+          selectedStripId: state.selectedStripId === id ? STRIP_ORDER[Math.max(0, idx - 1)] : state.selectedStripId,
+          selectionKind: state.selectedStripId === id ? 'strip' : state.selectionKind,
+          vcaGroups: state.vcaGroups
+            .map((group) => ({
+              ...group,
+              strips: group.strips.filter((sid) => sid !== id),
+            }))
+            .filter((group) => group.strips.length > 0),
+        })
       },
 
       updateMacro: (id, patch) =>
@@ -941,7 +983,7 @@ export const useMixer = create<MixerStore>()(
             }
           }
           if (typeof state.sourceCount !== 'number') state.sourceCount = 5
-          state.sourceCount = Math.max(5, Math.min(state.sourceCount, STRIP_ORDER.length))
+          state.sourceCount = Math.max(1, Math.min(state.sourceCount, STRIP_ORDER.length))
           if (state.buses) {
             for (const bus of Object.values(state.buses)) {
               bus.color = migrateColor(bus.color)

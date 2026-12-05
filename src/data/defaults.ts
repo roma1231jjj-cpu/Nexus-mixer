@@ -23,7 +23,7 @@ import type {
   Theme,
   VcaGroup,
 } from '../types'
-import { t } from '../i18n'
+import { t, type TKey } from '../i18n'
 
 export const STRIP_ORDER: StripId[] = ['hw1', 'hw2', 'hw3', 'vaio', 'aux', 'hw4', 'hw5', 'hw6']
 export const BUS_ORDER: BusId[] = ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B12']
@@ -125,7 +125,7 @@ export const makeBusFx = (over: Partial<BusFx> = {}): BusFx => ({
   ...over,
 })
 
-const defaultRouting = (id: StripId): Routing => {
+export const defaultRouting = (id: StripId): Routing => {
   const r: Routing = {} as Routing
   for (const bus of BUS_ORDER) {
     r[bus] = { on: false, levelDb: 0 }
@@ -159,6 +159,19 @@ const makeStrip = (id: StripId, patch: Partial<Strip>): Strip => ({
   aiPresetId: null,
   ...patch,
 })
+
+/** Blank strip for a vacated source slot (name falls back to the localized default). */
+const EMPTY_STRIP_NAME: Record<StripId, TKey> = {
+  hw1: 'data.strip.mic',
+  hw2: 'data.strip.music',
+  hw3: 'data.strip.browser',
+  hw4: 'data.strip.in6',
+  hw5: 'data.strip.in7',
+  hw6: 'data.strip.in8',
+  vaio: 'data.strip.system',
+  aux: 'data.strip.game',
+}
+export const makeEmptyStrip = (id: StripId): Strip => makeStrip(id, { name: t(EMPTY_STRIP_NAME[id]) })
 
 export const makeStrips = (): Record<StripId, Strip> => ({
   hw1: makeStrip('hw1', {

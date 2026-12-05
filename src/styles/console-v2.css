@@ -1166,6 +1166,60 @@ body {
   border-top: 1px solid var(--stroke-soft);
 }
 
+.dialog-icon.danger {
+  color: var(--destructive, #e5534b);
+  border-color: color-mix(in srgb, var(--destructive, #e5534b) 45%, transparent);
+}
+
+/* hover-revealed remove control on a source card */
+.strip-remove {
+  display: grid;
+  place-items: center;
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease),
+    background 0.15s var(--ease);
+}
+
+.strip:hover .strip-remove,
+.strip-remove:focus-visible {
+  opacity: 1;
+}
+
+.strip-remove:hover {
+  color: var(--destructive, #e5534b);
+  border-color: color-mix(in srgb, var(--destructive, #e5534b) 45%, transparent);
+  background: color-mix(in srgb, var(--destructive, #e5534b) 12%, transparent);
+}
+
+.dialog-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 2px 22px 16px;
+  font-size: 12.5px;
+  color: var(--muted, var(--text));
+  cursor: pointer;
+  user-select: none;
+}
+
+.dialog-check input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--accent);
+}
+
 .dialog-foot .btn {
   height: 38px;
   padding: 0 16px;

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMixer } from '../store/useMixer'
+import type { StripId } from '../types'
 import { captureSnapshot, validateSceneSnapshot, type SceneSnapshot } from '../lib/sceneSnapshot'
 
 type Store = ReturnType<typeof useMixer.getState>
@@ -204,5 +205,64 @@ describe('scene import validation', () => {
     const parsed = validateSceneSnapshot(JSON.parse(JSON.stringify(snap)))
     expect(parsed.strips.hw1.gainDb).toBe(-20)
     expect(parsed.strips.hw1.mute).toBe(true)
+  })
+})
+
+describe('removeSource', () => {
+  const findDevice = (kind = 'input'): string => {
+    const device = state().devices.find((d) => d.kind === kind)
+    return device?.id ?? 'in:test'
+  }
+
+  it('shifts the following sources left and vacates the last slot', () => {
+    const added = state().addSource(findDevice(), 'Гитара')
+    expect(added).not.toBeNull()
+    const addedId: StripId = added!
+    expect(state().sourceCount).toBe(6)
+    expect(state().strips[addedId].name).toBe('Гитара')
+
+    const order: StripId[] = ['hw1', 'hw2', 'hw3', 'vaio', 'aux', 'hw4', 'hw5', 'hw6']
+
+    state().removeSource('hw3')
+    expect(state().sourceCount).toBe(5)
+    // The slot after the removed one inherited the neighbour's config (in
+    // STRIP_ORDER the next slot after hw3 is vaio)...
+    expect(state().strips.hw3.name).toBe('Система')
+    // ...and the removed source's own slot is blank again.
+    const vacated = order[state().sourceCount]
+    expect(state().strips[vacated].deviceId).toBe('')
+    expect(state().strips[vacated].name).not.toBe('Гитара')
+  })
+
+  it('releases the removed device instead of leaving it assigned', () => {
+    const device = findDevice()
+    const added = state().addSource(device, 'Тест')
+    expect(added).not.toBeNull()
+    expect(state().strips[added!].deviceId).toBe(device)
+
+    state().removeSource(added!)
+    // The config shifted left, but the removed slot itself is blank…
+    expect(state().strips[added!].deviceId).toBe('')
+  })
+
+  it('keeps hw1 and refuses to remove the last source', () => {
+    state().removeSource('hw1')
+    expect(state().strips.hw1).toBeDefined()
+    expect(state().sourceCount).toBeGreaterThanOrEqual(1)
+  })
+
+  it('cleans multi-selection and VCA membership', () => {
+    const added = state().addSource(findDevice(), 'Тест')
+    expect(added).not.toBeNull()
+    const id: StripId = added!
+    state().setMultiSelectedStripIds([id, 'hw2'])
+    const groupId = state().vcaGroups[0]?.id
+    state().vcaAddStrip(groupId!, id)
+    state().removeSource(id)
+    expect(state().multiSelectedStripIds).not.toContain(id)
+    // The group either dropped the strip or disappeared with it (emptied
+    // groups are pruned) — but the removed id must be gone either way.
+    const group = state().vcaGroups.find((g) => g.id === groupId)
+    expect(group?.strips ?? []).not.toContain(id)
   })
 })

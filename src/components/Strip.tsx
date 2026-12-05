@@ -34,6 +34,7 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
   const setStrip = useMixer((s) => s.setStrip)
   const selectStrip = useMixer((s) => s.selectStrip)
   const openRack = useUi((s) => s.openRack)
+  const requestRemoveSource = useUi((s) => s.requestRemoveSource)
   const devices = useMixer((s) => s.devices)
   const sourceCount = useMixer((s) => s.sourceCount)
   const sliderRef = useRef<HTMLInputElement>(null)
@@ -100,6 +101,23 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
   const nameLocked = id === 'hw1'
   const nameBeforeEdit = useRef(strip.name)
   const cancelNameEdit = useRef(false)
+  const removable = id !== 'hw1' && index < sourceCount
+
+  const requestRemove = useCallback(() => {
+    if (!removable) return
+    useMixer.getState().selectStrip(id)
+    requestRemoveSource(id)
+  }, [id, removable, requestRemoveSource])
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent) => {
+      if (!removable) return
+      e.preventDefault()
+      e.stopPropagation()
+      requestRemove()
+    },
+    [removable, requestRemove],
+  )
 
   const selectAndFx = () => {
     selectStrip(id)
@@ -111,6 +129,7 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
       className={`strip${selected ? ' selected' : ''}${multiSelected ? ' multi-selected' : ''}`}
       style={{ '--strip-color': strip.color } as React.CSSProperties}
       onClick={handleStripClick}
+      onContextMenu={handleContextMenu}
       aria-label={t('strip.aria', { name: strip.name })}
       aria-selected={selected}
     >
@@ -151,6 +170,20 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
           />
         )}
         <span className="strip-level" data-tip={t('strip.gainTip')}>{dbLabel(strip.gainDb)}</span>
+        {removable ? (
+          <button
+            type="button"
+            className="strip-remove"
+            aria-label={t('removeSource.aria')}
+            data-tip={t('removeSource.tip')}
+            onClick={(e) => {
+              e.stopPropagation()
+              requestRemove()
+            }}
+          >
+            ×
+          </button>
+        ) : null}
       </header>
 
       <div className="strip-body">
@@ -167,7 +200,8 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
           <div className="strip-track">
             <input type="range" className="strip-slider" ref={sliderRef} min={FADER_MIN} max={FADER_MAX} step={0.5}
               value={strip.gainDb} data-tip={t('strip.volumeTip', { level: dbLabel(strip.gainDb) })}
-              onChange={(e) => setStrip(id, { gainDb: parseFloat(e.target.value) })} />
+              onChange={(e) => setStrip(id, { gainDb: parseFloat(e.target.value) })}
+              onDoubleClick={() => setStrip(id, { gainDb: 0 })} />
           </div>
         </div>
 
@@ -208,7 +242,8 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
       <div className="strip-actions">
         <button type="button" className={`mini-toggle mute${strip.mute ? ' on' : ''}`}
           aria-pressed={strip.mute} data-tip={t('strip.muteTip')}
-          onClick={(e) => { e.stopPropagation(); setStrip(id, { mute: !strip.mute }) }}>M</button>
+          onClick={(e) => { e.stopPropagation(); setStrip(id, { mute: !strip.mute }) }}
+          onDoubleClick={(e) => { e.stopPropagation(); setStrip(id, { mute: false }) }}>M</button>
         <button type="button" className={`mini-toggle solo${strip.solo ? ' on' : ''}`}
           aria-pressed={strip.solo} data-tip={t('strip.soloTip')}
           onClick={(e) => { e.stopPropagation(); setStrip(id, { solo: !strip.solo }) }}>S</button>
