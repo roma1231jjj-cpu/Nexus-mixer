@@ -196,9 +196,17 @@ export function applySnapshot(
     setVcaGroups: (groups: VcaGroup[]) => void
     setEngine: (patch: Partial<EngineSettings>) => void
     setAi: (patch: Partial<AiSettings>) => void
+    /**
+     * PANIC latch access. A scene says "make it sound like THIS": a latched
+     * PANIC must not keep owning the mutes and silently swallowing the
+     * scene's mute fields, so applySnapshot breaks the latch first.
+     */
+    panic?: { latched: () => boolean; discard: () => void }
   },
 ): string[] {
   const details: string[] = []
+
+  if (ctx.panic?.latched()) ctx.panic.discard()
 
   for (const id of STRIP_ORDER) {
     const data = snapshot.strips[id]
