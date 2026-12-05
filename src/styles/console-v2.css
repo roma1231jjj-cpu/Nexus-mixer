@@ -61,6 +61,7 @@
 
   --track: rgba(237, 238, 240, 0.08);
   --track-strong: rgba(237, 238, 240, 0.16);
+  --meter-off: #08090a;
   --highlight: rgba(255, 255, 255, 0.03);
   --hairline: #1f2328;
   --grid-line: transparent;
@@ -122,6 +123,7 @@
 
   --track: rgba(32, 30, 25, 0.12);
   --track-strong: rgba(32, 30, 25, 0.24);
+  --meter-off: #ece7dd;
   --highlight: rgba(255, 255, 255, 0.95);
   --hairline: #e8e3d8;
   --grid-line: transparent;
@@ -180,6 +182,7 @@
 
   --track: rgba(236, 233, 226, 0.08);
   --track-strong: rgba(236, 233, 226, 0.16);
+  --meter-off: #0d0c0b;
   --highlight: rgba(255, 255, 255, 0.04);
   --hairline: #242220;
   --grid-line: rgba(255, 255, 255, 0.035);
