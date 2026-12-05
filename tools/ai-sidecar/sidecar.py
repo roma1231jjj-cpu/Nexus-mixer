@@ -19,9 +19,15 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import struct
 import sys
-from typing import Sequence
+from pathlib import Path
+from typing import Callable, Sequence
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rvc_stream
 
 PROTOCOL_VERSION = 1
 MAX_FRAME_BYTES = 1024 * 1024
@@ -71,32 +77,45 @@ class PassthroughConverter(Converter):
 
 
 class OnnxConverter(Converter):
-    """Placeholder for the RVC backend.
+    """Real RVC inference over ONNX (voiceclonnx pipeline, CPU by default).
 
-    A real implementation must:
-
-    1. load ``.onnx`` with ``onnxruntime.InferenceSession`` (CUDA or CPU),
-    2. load the optional ``.index`` and apply retrieval mixing,
-    3. convert the chunk with the model's expected sample rate,
-    4. return exactly ``len(samples)`` values.
-
-    It is deliberately not faked here: starting the sidecar with ``--backend
-    onnx`` fails with a clear message until that work lands.
+    Chunks arrive mono f32 at the engine rate; the converter resamples to the
+    16 kHz feature domain, runs ContentVec + RMVPE + net_g and returns a
+    length-preserving wet chunk. Until a model is configured the converter
+    passes the dry signal through, so a connected-but-not-loaded sidecar is
+    still audible (honest passthrough, no fake conversion).
     """
 
-    backend = "onnx"
+    backend = "rvc-onnx"
 
-    def __init__(self, model: str | None) -> None:
-        raise RuntimeError(
-            "ONNX/RVC backend is not implemented yet; run with --backend passthrough"
-        )
+    def __init__(self, model: str | None, sample_rate: int = 48_000, models_dir: str | None = None) -> None:
+        directory = Path(models_dir or os.environ.get("NEXUS_AI_MODELS_DIR", ""))
+        if not str(directory):
+            directory = Path.home() / "Documents" / "Nexus-Mixer" / "VoiceModels"
+        self.library = rvc_stream.ModelLibrary(directory)
+        self.engine = rvc_stream.RvcStreamConverter(self.library, sample_rate=sample_rate)
+        self.rtf = 1.0
+        if model:
+            self.configure({"model": model})
+
+    def configure(self, params: dict) -> dict:
+        status = self.engine.configure(params)
+        self.model = status.get("model")
+        self.rtf = max(0.01, float(status.get("rtf") or 1.0))
+        return status
+
+    def process(self, samples: Sequence[float]) -> Sequence[float]:
+        return self.engine.process(samples).tolist()
+
+    def status_payload(self) -> dict:
+        return self.engine.status()
 
 
-def make_converter(backend: str, model: str | None) -> Converter:
+def make_converter(backend: str, model: str | None, models_dir: str | None = None, sample_rate: int = 48_000) -> Converter:
     if backend == "passthrough":
         return PassthroughConverter()
     if backend == "onnx":
-        return OnnxConverter(model)
+        return OnnxConverter(model, sample_rate=sample_rate, models_dir=models_dir)
     raise ValueError(f"unknown backend: {backend}")
 
 
@@ -141,6 +160,9 @@ class Session:
     def log(self, message: str) -> None:
         if self.verbose:
             print(f"[nexus-ai] {message}", flush=True)
+
+    def library(self) -> rvc_stream.ModelLibrary | None:
+        return getattr(self.converter, "library", None)
 
     async def run(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -246,6 +268,7 @@ class Session:
         )
         self.log(
             f"ready: backend={self.converter.backend} rate={sample_rate} chunk={chunk_frames}"
+            + (f" model={self.converter.model}" if getattr(self.converter, "model", None) else "")
         )
 
     async def stream(
@@ -296,15 +319,133 @@ class Session:
         if message_type == "ping":
             await write_json(writer, {"type": "pong"})
         elif message_type == "configure":
-            # Model/parameter changes are accepted in v1 but only stored for
-            # logging; the passthrough converter ignores them.
-            self.log(f"configure: {message}")
-            await write_json(writer, {"type": "configured", "ok": True})
+            await self.handle_configure(writer, message)
+        elif message_type == "list_models":
+            await self.handle_list_models(writer, message)
+        elif message_type == "download_model":
+            await self.handle_download_model(writer, message)
+        elif message_type == "load_model":
+            await self.handle_load_model(writer, message)
+        elif message_type == "convert_file":
+            await self.handle_convert_file(writer, message)
+        elif message_type == "doctor":
+            await write_json(writer, {"type": "doctor", "info": rvc_stream.doctor(self.library())})
         elif message_type == "shutdown":
             await write_json(writer, {"type": "bye"})
             raise asyncio.IncompleteReadError(b"", 0)
         else:
             raise ProtocolError(f"unknown JSON message: {message_type}")
+
+    async def handle_configure(self, writer: asyncio.StreamWriter, message: dict) -> None:
+        params = message.get("params", message)
+        status: dict = {}
+        if hasattr(self.converter, "configure"):
+            # OnnxConverter applies model/pitch/index changes to the live stream.
+            try:
+                status = await asyncio.to_thread(self.converter.configure, params)
+            except Exception as error:  # noqa: BLE001 - report, keep serving dry
+                self.log(f"configure failed: {error!r}")
+                await write_json(writer, {"type": "error", "code": "configure", "message": str(error)})
+                return
+        else:
+            self.log(f"configure: {params}")
+        payload = {"type": "configured", "ok": True}
+        if status:
+            payload["status"] = status
+        await write_json(writer, payload)
+
+    async def handle_list_models(self, writer: asyncio.StreamWriter, message: dict) -> None:
+        library = self.library()
+        if library is None:
+            await write_json(writer, {"type": "error", "code": "unsupported", "message": "list_models требует бэкенд onnx"})
+            return
+        requested_dir = message.get("dir")
+        if requested_dir:
+            library.directory = Path(requested_dir)
+            library.directory.mkdir(parents=True, exist_ok=True)
+        try:
+            models = await asyncio.to_thread(library.list)
+        except Exception as error:  # noqa: BLE001
+            await write_json(writer, {"type": "error", "code": "list_models", "message": str(error)})
+            return
+        presets = rvc_stream.VOICE_PRESETS
+        await write_json(writer, {"type": "models", "models": models, "presets": presets, "dir": str(library.directory)})
+
+    async def handle_download_model(self, writer: asyncio.StreamWriter, message: dict) -> None:
+        library = self.library()
+        if library is None:
+            await write_json(writer, {"type": "error", "code": "unsupported", "message": "download_model требует бэкенд onnx"})
+            return
+        ref = message.get("ref")
+        if not isinstance(ref, str) or not ref:
+            await write_json(writer, {"type": "error", "code": "bad_request", "message": "нужен ref"})
+            return
+        try:
+            path = await asyncio.to_thread(library.resolve, ref, self._progress_emitter(writer))
+            await write_json(writer, {"type": "done", "file": path.name, "sizeMb": round(path.stat().st_size / (1024 * 1024))})
+        except Exception as error:  # noqa: BLE001 - the client must see the failure
+            self.log(f"download failed: {error!r}")
+            await write_json(writer, {"type": "error", "code": "download", "message": str(error)})
+
+    async def handle_load_model(self, writer: asyncio.StreamWriter, message: dict) -> None:
+        engine = getattr(self.converter, "engine", None)
+        if engine is None:
+            await write_json(writer, {"type": "error", "code": "unsupported", "message": "load_model требует бэкенд onnx"})
+            return
+        ref = message.get("model") or message.get("ref")
+        if not isinstance(ref, str) or not ref:
+            await write_json(writer, {"type": "error", "code": "bad_request", "message": "нужен model"})
+            return
+        try:
+            info = await asyncio.to_thread(engine.load_model, ref, self._progress_emitter(writer))
+            if hasattr(self.converter, "rtf"):
+                self.converter.rtf = max(0.01, float(engine.rtf() or 1.0))
+            await write_json(writer, {"type": "done", **info, "status": engine.status()})
+        except Exception as error:  # noqa: BLE001
+            self.log(f"load_model failed: {error!r}")
+            await write_json(writer, {"type": "error", "code": "load_model", "message": str(error)})
+
+    async def handle_convert_file(self, writer: asyncio.StreamWriter, message: dict) -> None:
+        engine = getattr(self.converter, "engine", None)
+        if engine is None:
+            await write_json(writer, {"type": "error", "code": "unsupported", "message": "convert_file требует бэкенд onnx"})
+            return
+        input_path = message.get("input")
+        output_path = message.get("output")
+        if not isinstance(input_path, str) or not isinstance(output_path, str):
+            await write_json(writer, {"type": "error", "code": "bad_request", "message": "нужны input и output"})
+            return
+        try:
+            configure = message.get("config") or {}
+            configure["model"] = configure.get("model") or message.get("model")
+            await asyncio.to_thread(self._prepare_for_file, engine, configure)
+            summary = await asyncio.to_thread(
+                rvc_stream.convert_file, engine, input_path, output_path, self._progress_emitter(writer)
+            )
+            await write_json(writer, {"type": "done", **summary})
+        except Exception as error:  # noqa: BLE001
+            self.log(f"convert_file failed: {error!r}")
+            await write_json(writer, {"type": "error", "code": "convert_file", "message": str(error)})
+
+    @staticmethod
+    def _prepare_for_file(engine: rvc_stream.RvcStreamConverter, configure: dict) -> None:
+        engine.configure({k: v for k, v in configure.items() if v is not None})
+        if engine.model_ref is None:
+            raise RuntimeError("модель не загружена — передайте config.model")
+
+    def _progress_emitter(self, writer: asyncio.StreamWriter) -> Callable[[str, int, int], None]:
+        loop = asyncio.get_running_loop()
+
+        def emit(stage: str, done: int, total: int) -> None:
+            payload = json.dumps(
+                {"type": "progress", "stage": stage, "done": done, "total": total},
+                ensure_ascii=False,
+            ).encode("utf-8")
+            loop.call_soon_threadsafe(
+                lambda: asyncio.create_task(write_frame(writer, KIND_JSON, payload))
+            )
+
+        return emit
 
 
 # ---------------------------------------------------------------------------
@@ -313,7 +454,9 @@ class Session:
 
 
 async def serve(args: argparse.Namespace) -> None:
-    converter = make_converter(args.backend, args.model)
+    converter = make_converter(
+        args.backend, args.model, models_dir=args.models_dir, sample_rate=args.sample_rate
+    )
     session = Session(converter, verbose=args.verbose)
 
     server = await asyncio.start_server(
@@ -336,9 +479,15 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--backend",
         choices=("passthrough", "onnx"),
         default="passthrough",
-        help="passthrough keeps the dry signal; onnx is reserved for RVC",
+        help="passthrough keeps the dry signal; onnx runs real RVC inference",
     )
     parser.add_argument("--model", default=None, help="path to an .onnx model")
+    parser.add_argument(
+        "--models-dir", default=None, help="voice model library folder (default Documents/Nexus-Mixer/VoiceModels)"
+    )
+    parser.add_argument(
+        "--sample-rate", type=int, default=48_000, help="engine sample rate for the onnx backend"
+    )
     parser.add_argument("--verbose", action="store_true")
     return parser.parse_args(argv)
 

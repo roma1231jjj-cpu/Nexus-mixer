@@ -56,3 +56,8 @@ latest.json
 __pycache__/
 *.pyc
 .venv/
+
+# ai sidecar venv / test artifacts
+tools/ai-sidecar/.venv/
+tools/ai-sidecar/.test-models/
+tools/ai-sidecar/.smoke-models/

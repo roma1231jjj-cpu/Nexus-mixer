@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Self-test for the sidecar transport (no audio device required).
+"""Extended self-test: transport + the new control-plane messages.
 
-    python tools/ai-sidecar/test_sidecar.py
+    python tools/ai-sidecar/test_sidecar.py [--with-onnx]
+
+Runs the passthrough transport test always; `--with-onnx` additionally starts
+the onnx backend and exercises list_models / configure / doctor (no model
+download — only the dry passthrough of an unconfigured converter and the
+library scan are touched, so the test stays offline-safe).
 """
 
 from __future__ import annotations
@@ -15,30 +20,51 @@ import sys
 sys.path.insert(0, os.path.dirname(__file__))
 
 import sidecar  # noqa: E402
+import rvc_stream  # noqa: E402
 
 
-async def main() -> int:
-    converter = sidecar.PassthroughConverter()
+async def start_session(converter) -> tuple[asyncio.base_server, int]:
     session = sidecar.Session(converter, verbose=False)
     server = await asyncio.start_server(session.run, host="127.0.0.1", port=0)
     port = server.sockets[0].getsockname()[1]
+    return server, port
 
-    reader, writer = await asyncio.open_connection("127.0.0.1", port)
-    try:
-        hello = {
-            "type": "hello",
-            "protocol": sidecar.PROTOCOL_VERSION,
-            "client": "self-test",
-            "sample_rate": 48_000,
-            "chunk_frames": 1_920,
-            "channels": 1,
-        }
-        await sidecar.write_json(writer, hello)
+
+async def handshake(reader, writer, backend_expected: str) -> dict:
+    hello = {
+        "type": "hello",
+        "protocol": sidecar.PROTOCOL_VERSION,
+        "client": "self-test",
+        "sample_rate": 48_000,
+        "chunk_frames": 1_920,
+        "channels": 1,
+    }
+    await sidecar.write_json(writer, hello)
+    kind, payload = await sidecar.read_frame(reader)
+    assert kind == sidecar.KIND_JSON
+    ready = json.loads(payload)
+    assert ready["type"] == "ready", ready
+    assert ready["backend"] == backend_expected, ready
+    return ready
+
+
+async def json_roundtrip(writer, reader, message: dict) -> dict:
+    await sidecar.write_json(writer, message)
+    while True:
         kind, payload = await sidecar.read_frame(reader)
         assert kind == sidecar.KIND_JSON
-        ready = json.loads(payload)
-        assert ready["type"] == "ready", ready
-        assert ready["backend"] == "passthrough", ready
+        response = json.loads(payload)
+        if response.get("type") == "progress":
+            continue
+        return response
+
+
+async def transport_test() -> None:
+    converter = sidecar.PassthroughConverter()
+    server, port = await start_session(converter)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        await handshake(reader, writer, "passthrough")
 
         samples = (0.1, -0.2, 0.3, 0.0)
         body = struct.pack("<I", 7) + struct.pack(f"<{len(samples)}f", *samples)
@@ -55,13 +81,63 @@ async def main() -> int:
         kind, _ = await sidecar.read_frame(reader)
         assert kind == sidecar.KIND_PONG
 
-        print("sidecar self-test: OK")
-        return 0
+        reply = await json_roundtrip(writer, reader, {"type": "doctor"})
+        assert reply["type"] == "doctor" and "python" in reply["info"], reply
+
+        print("sidecar transport test: OK")
     finally:
         writer.close()
         await writer.wait_closed()
         server.close()
         await server.wait_closed()
+
+
+async def onnx_test() -> None:
+    ok, reason = rvc_stream.RvcStreamConverter.available()
+    if not ok:
+        print(f"onnx test skipped: {reason}")
+        return
+
+    converter = sidecar.OnnxConverter(None, sample_rate=48_000, models_dir=os.path.join(os.path.dirname(__file__), ".test-models"))
+    server, port = await start_session(converter)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        await handshake(reader, writer, "rvc-onnx")
+
+        # Unconfigured converter must pass the dry signal through unchanged.
+        samples = (0.25, -0.25, 0.5, -0.5)
+        body = struct.pack("<I", 3) + struct.pack(f"<{len(samples)}f", *samples)
+        await sidecar.write_frame(writer, sidecar.KIND_AUDIO, body)
+        kind, payload = await sidecar.read_frame(reader)
+        assert kind == sidecar.KIND_AUDIO
+        echoed = struct.unpack_from(f"<{len(samples)}f", payload, 4)
+        assert all(abs(a - b) < 1e-6 for a, b in zip(echoed, samples))
+
+        reply = await json_roundtrip(writer, reader, {"type": "list_models"})
+        assert reply["type"] == "models" and isinstance(reply["models"], list), reply
+        assert any(p["id"] == "anime-girl" for p in reply["presets"]), reply
+
+        reply = await json_roundtrip(writer, reader, {"type": "doctor"})
+        assert reply["info"]["rvcReady"] is True, reply
+
+        # configure with a bogus model must come back as an error, not a crash.
+        reply = await json_roundtrip(writer, reader, {"type": "configure", "params": {"model": "нет/такой::модели.onnx"}})
+        assert reply["type"] == "error", reply
+
+        print("sidecar onnx control test: OK")
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+
+
+async def main() -> int:
+    await transport_test()
+    if "--with-onnx" in sys.argv:
+        await onnx_test()
+    print("sidecar self-test: OK")
+    return 0
 
 
 if __name__ == "__main__":

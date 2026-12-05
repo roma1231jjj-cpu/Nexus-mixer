@@ -162,12 +162,42 @@ capture ring ──► AI tap ──► send chunk (sidecar) ──► recv proc
    через ping и показывает статус (`offline` / `loading` / `ready` / `error`),
    backend, модель и RTF в панели AI. Команды Tauri:
    `connect_ai_sidecar`, `disconnect_ai_sidecar`, `get_ai_status`,
-   `ping_ai_sidecar`, `configure_ai_sidecar`. Статус также входит в
-   `EngineStatus.ai`, поэтому отдельный poll не нужен.
-2. **Далее:** отдельный поток `nexus-ai` держит два SPSC-кольца (dry → sidecar,
+   `ping_ai_sidecar`, `configure_ai_sidecar`, `get_ai_telemetry`. Статус также
+   входит в `EngineStatus.ai`, поэтому отдельный poll не нужен.
+2. **Сделано:** отдельный поток `nexus-ai` держит два SPSC-кольца (dry → sidecar,
    wet ← sidecar), а master callback только читает wet и подмешивает dry/wet.
-3. **RVC:** sidecar загружает `.onnx` + `.index`, делает inference и возвращает
-   PCM. Модель и параметры передаются JSON-командой `configure`.
+3. **Сделано (0.6.0):** настоящий RVC-инференс. Sidecar с `--backend onnx`
+   гоняет pipeline ContentVec (16 кГц, 768-dim) → RMVPE (F0) → net_g-синтезатор
+   через onnxruntime **на CPU** (torch на инференсе не нужен, GPU не занимаем).
+   Библиотека моделей — папка `Documents/Nexus-Mixer/VoiceModels` (`*.onnx`
+   запускаются напрямую, `*.pth` видны списком с пометкой «нужна конвертация
+   в ONNX»). Зависимости: `tools/ai-sidecar/.venv` →
+   `pip install voiceclonnx onnxruntime soundfile` (все MIT/BSD).
+   Общая база (ContentVec + RMVPE, ~705 МБ fp32) качается один раз с
+   `voiceclonnx/rvc`, голоса — пресеты с `ozada/onnx_rvc` (MIT) или свои файлы.
+
+### 7.1 Сообщения управления (поверх любого соединения)
+
+Все — JSON-кадры в обе стороны. Ответы на длинные операции приходят с
+промежуточными `progress`-кадрами:
+
+| Запрос | Ответ | Описание |
+| --- | --- | --- |
+| `configure {params}` | `configured {ok, status}` или `error` | применяет модель/питч/index-rate на живом стриме (`status` — статус конвертера) |
+| `list_models {dir?}` | `models {models[], presets[], dir}` | скан папки моделей + каталог пресетов |
+| `download_model {ref}` | progress… → `done {file, sizeMb}` / `error` | качает `owner/repo::file.onnx` с HF в папку моделей |
+| `load_model {model}` | progress… → `done {model, modelRate, index, status}` / `error` | грузит модель в конвертер, префетчит базу |
+| `convert_file {input, output, config}` | progress… → `done {output, sampleRate, seconds}` / `error` | офлайн-конверсия WAV-файла |
+| `doctor` | `doctor {info}` | версии пакетов, провайдеры ONNX, папка моделей |
+
+`progress {stage, done, total}` — стадии: `base/contentvec`, `base/rmvpe`,
+`owner/repo/file.onnx`, `convert`.
+
+Задержка live-режима честная: `chunk_ms + context(160 мс) + inference`.
+Инференс меряется по каждому чанку и отдаётся в `status`/телеметрии движка;
+на CPU без AVX2 это ~1.5 с, UI показывает измеренное значение и предлагает
+режим файла для быстрой обработки.
+
 4. **Гибрид:** DSP-цепочка канала работает до отправки чанка; sidecar получает
    уже обработанный сигнал.
 
@@ -181,10 +211,15 @@ capture ring ──► AI tap ──► send chunk (sidecar) ──► recv proc
 python tools/ai-sidecar/sidecar.py --port 47600 --backend passthrough
 ```
 
-Он не содержит RVC-модели и честно возвращает `backend: "passthrough"`.
+Он не содержит голосовой модели и без неё честно возвращает сухой сигнал.
 Точка расширения — класс `Converter` в файле: метод `process(samples)` должен
-вернуть обработанный массив той же длины. Для ONNX достаточно обернуть
-`onnxruntime.InferenceSession` в наследника `Converter` и выбрать его через
-`--backend onnx --model path\to\model.onnx`.
+вернуть обработанный массив той же длины. Бэкенд `onnx` — настоящий RVC:
+
+```powershell
+# зависимости — один раз
+tools\ai-sidecar\.venv\Scripts\python.exe -m pip install voiceclonnx onnxruntime soundfile
+tools\ai-sidecar\.venv\Scripts\python.exe tools\ai-sidecar\sidecar.py --backend onnx
+```
 
 Сервер логирует только ошибки и handshake; аудио не пишется на диск.
+Самопроверка: `tools\ai-sidecar\.venv\Scripts\python.exe tools\ai-sidecar\test_sidecar.py --with-onnx`.
