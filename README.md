@@ -7,12 +7,12 @@
 [English version](README.en.md)
 
 [![Release](https://img.shields.io/github/v/release/roma1231jjj-cpu/Nexus-mixer?style=flat-square&label=release&color=8b5cf6)](https://github.com/roma1231jjj-cpu/Nexus-mixer/releases/latest)
-[![Tests](https://img.shields.io/badge/tests-102%20passed-2ea043?style=flat-square)](#тесты)
+[![Tests](https://img.shields.io/badge/tests-105%20passed-2ea043?style=flat-square)](#тесты)
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-4b5563?style=flat-square)](#установка)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × АутSquad** · v0.5.12 · Windows 10/11 x64 · интерфейс на русском и английском
+> **Nexus × АутSquad** · v0.6.0 · Windows 10/11 x64 · интерфейс на русском и английском
 
 Три темы в английском интерфейсе:
 
@@ -23,6 +23,13 @@
 | Настройки | Инструкция |
 | --- | --- |
 | ![](docs/screenshots/en-settings.png) | ![](docs/screenshots/en-guide.png) |
+
+Панель Voice AI — RVC-войсчейнджер с пресетами «Аниме-тянка», «Аниме-парень»,
+«Ведущая радио» (Ctrl+Alt+1/2/3/0) и честным индикатором задержки:
+
+| Voice AI (RU) | Voice AI (EN) |
+| --- | --- |
+| ![](docs/screenshots/ru-voice-ai.png) | ![](docs/screenshots/en-voice-ai.png) |
 
 Русский интерфейс:
 
@@ -68,6 +75,27 @@ WASAPI, VAC, dB, Hz), пути к файлам и имена устройств 
 фейдеры, метры, селекторы устройств и модальные окна.
 
 ---
+
+## Что нового в 0.6.0
+
+- **Настоящий войсчейнджер RVC в панели Voice AI.** Пресеты «Аниме-тянка»,
+  «Аниме-парень», «Ведущая радио»: кнопка качает модель с HF, применяет к
+  живому стриму, показывает прогресс и честную задержку (меряется по каждому
+  чанку, не выдумана). Инференс — ONNX на CPU в сайдкаре, управление на
+  отдельном сокете, чтобы не мешать realtime-кадрам. Свои модели — импортом
+  одной кнопкой, аудиофайл — офлайн-конверсией. Хоткеи `Ctrl+Alt+1/2/3/0`.
+- **Метр с делениями и достижимым красным:** сжатая шкала (красный от −6 дБ —
+  80% дорожки), риски каждые 6 дБ поверх заливки, резвая баллистика
+  (8/180 мс), пик-холд в дБ-домене.
+- **Удаление источников:** × на карточке или правый клик, подтверждение с
+  «не спрашивать», соседние карточки сдвигаются влево, маршруты освобождаются.
+- **Дабл-клик сбрасывает** фейдер и mute к дефолту.
+- **Анимации работают у всех:** тихий режим переехал в Настройки — системный
+  `prefers-reduced-motion` больше не глушит всё приложение молча.
+- **Вкладки рейка в 2–5 раз быстрее:** панели держатся живыми, переключение —
+  display-toggle (Pads 179 → 23 мс), ленивые чанки префетчатся в idle.
+- **Экспорт пресета одним файлом:** каналы с FX и маршрутами, шины, макросы,
+  VCA, мастер-EQ, AI — всё в одном JSON, импорт валидируется, undo откатывает.
 
 ## Что нового в 0.5.12
 

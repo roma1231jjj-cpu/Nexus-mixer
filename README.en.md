@@ -7,12 +7,12 @@ real-time voice effects.
 [Русская версия](README.md)
 
 [![Release](https://img.shields.io/github/v/release/roma1231jjj-cpu/Nexus-mixer?style=flat-square&label=release&color=8b5cf6)](https://github.com/roma1231jjj-cpu/Nexus-mixer/releases/latest)
-[![Tests](https://img.shields.io/badge/tests-102%20passed-2ea043?style=flat-square)](#tests)
+[![Tests](https://img.shields.io/badge/tests-105%20passed-2ea043?style=flat-square)](#tests)
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-4b5563?style=flat-square)](#installation)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.5.12 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.6.0 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -23,6 +23,14 @@ Three themes in the English interface:
 | Settings | Guide |
 | --- | --- |
 | ![](docs/screenshots/en-settings.png) | ![](docs/screenshots/en-guide.png) |
+
+The Voice AI panel — the RVC voice changer with the «Аниме-тянка»,
+«Аниме-парень» and «Ведущая радио» presets (Ctrl+Alt+1/2/3/0) and an honest
+latency indicator:
+
+| Voice AI (RU) | Voice AI (EN) |
+| --- | --- |
+| ![](docs/screenshots/ru-voice-ai.png) | ![](docs/screenshots/en-voice-ai.png) |
 
 Russian interface:
 
@@ -68,6 +76,28 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.6.0
+
+- **A real RVC voice changer in the Voice AI panel.** Presets «Аниме-тянка»,
+  «Аниме-парень» and «Ведущая радио»: one button downloads the model from HF,
+  applies it to the live stream, shows progress and an honest latency that is
+  measured per chunk, not made up. Inference runs as ONNX on CPU inside the
+  sidecar; control commands live on a separate socket so they never block
+  realtime frames. Own models import with one click; audio files convert
+  offline. Hotkeys `Ctrl+Alt+1/2/3/0`.
+- **Engineering-grade meter with ticks:** compressed scale (red from −6 dB ≈
+  80% of the track), 6 dB tick segments overlaid on the fill, faster
+  ballistics (8/180 ms), dB-domain peak hold.
+- **Sources can be deleted:** × button or right-click with a confirm dialog,
+  neighbouring cards shift left, devices and routes are freed.
+- **Double-click resets** the fader and mute to defaults.
+- **Animations work everywhere:** the quiet mode moved into Settings — the
+  system-wide `prefers-reduced-motion` no longer silently kills the app.
+- **2–5× faster rack tabs:** panels stay mounted, switching is a display
+  toggle (Pads 179 → 23 ms), lazy chunks are prefetched in idle.
+- **One-file preset export:** channels with FX and routes, buses, macros,
+  VCA, master EQ, AI state — all in one validated JSON, undo reverts it.
 
 ## What is new in 0.5.12
 
