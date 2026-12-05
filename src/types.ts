@@ -400,3 +400,61 @@ export interface MixerState {
   cueActive: boolean
   multiSelectedStripIds: StripId[]
 }
+
+/* ─────────────── AI voice library (RVC, D08-13) ─────────────── */
+
+/** One entry of the sidecar's voice-model library scan. */
+export interface AiModelEntry {
+  name: string
+  file: string
+  /** `onnx` runs natively; `pth` needs a one-time conversion. */
+  backend: 'onnx' | 'pth'
+  sizeMb: number
+  sampleRate: number | null
+  hasIndex: boolean
+  installed: boolean
+  note?: string
+}
+
+/** A curated downloadable voice preset (free-licence HF sources only). */
+export interface AiVoicePresetDef {
+  id: string
+  name: string
+  /** `owner/repo::file.onnx` on Hugging Face. */
+  hf: string
+  pitch: number
+  formant: number
+  note: string
+}
+
+/** Reply of the sidecar `list_models` message. */
+export interface AiModelsReply {
+  type: 'models'
+  models: AiModelEntry[]
+  presets: AiVoicePresetDef[]
+  dir: string
+}
+
+/** Snapshot of the background model download. */
+export interface AiDownloadProgress {
+  active: boolean
+  stage: string
+  done: number
+  total: number
+  error: string | null
+}
+
+/** Realtime AI path telemetry (honest latency indicator). */
+export interface AiTelemetryInfo {
+  active: boolean
+  chunksSent: number
+  chunksReturned: number
+  chunksDropped: number
+  underruns: number
+  overruns: number
+  rtf: number
+  bufferedFrames: number
+  latencyMs: number
+  sourceDb: number
+  lastRoundtripMs: number
+}

@@ -9,7 +9,15 @@
 import { publishMeterLevels } from '../audio/meterBus'
 import { t } from '../i18n'
 import { useMixer } from '../store/useMixer'
-import type { AiStatus, EngineStatus, RecorderStatus, RuntimeInfo } from '../types'
+import type {
+  AiDownloadProgress,
+  AiModelsReply,
+  AiStatus,
+  AiTelemetryInfo,
+  EngineStatus,
+  RecorderStatus,
+  RuntimeInfo,
+} from '../types'
 import { engineBridge, getLastEngineError, snapshotOf } from './engineBridge'
 
 export interface EngineActionResult {
@@ -185,4 +193,89 @@ export async function restartEngine(): Promise<EngineActionResult> {
   } finally {
     busyDepth -= 1
   }
+}
+
+/* ─────────────── AI voice library (RVC, D08-13) ─────────────── */
+
+/** Voice-model library folder used by the sidecar and the import helper. */
+export async function aiModelsDir(): Promise<string | null> {
+  if (!engineBridge.available) return null
+  return engineBridge.callResult<string>('ai_models_dir').then((r) => r.value ?? null)
+}
+
+/** Scan the voice-model library through the sidecar. */
+export async function aiListModels(dir?: string): Promise<AiModelsReply | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<AiModelsReply>('ai_list_models', dir ? { dir } : {})
+  return result.ok ? (result.value ?? null) : null
+}
+
+/** Start a background model download; poll with `aiDownloadProgress`. */
+export async function aiDownloadModel(modelRef: string, dir?: string): Promise<boolean> {
+  if (!engineBridge.available) return false
+  const result = await engineBridge.callResult<null>('ai_download_model', {
+    modelRef,
+    ...(dir ? { dir } : {}),
+  })
+  return result.ok
+}
+
+export async function aiDownloadProgress(): Promise<AiDownloadProgress | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<AiDownloadProgress>('ai_download_progress')
+  return result.value ?? null
+}
+
+/** Copy a user-picked model file into the library folder. */
+export async function aiImportModel(source: string, dir?: string): Promise<{ file: string; backend: string } | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<{ file: string; backend: string }>('ai_import_model', {
+    source,
+    ...(dir ? { dir } : {}),
+  })
+  return result.ok ? (result.value ?? null) : null
+}
+
+/** Convert a complete audio file through the RVC engine. */
+export async function aiConvertFile(
+  input: string,
+  output: string,
+  config?: Record<string, unknown>,
+): Promise<{ output: string; sampleRate: number; seconds: number } | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<{ output: string; sampleRate: number; seconds: number }>(
+    'ai_convert_file',
+    { input, output, ...(config ? { config } : {}) },
+  )
+  return result.ok ? (result.value ?? null) : null
+}
+
+/** Start the bundled sidecar process (onnx backend). */
+export async function aiStartSidecar(): Promise<string | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<string>('ai_start_sidecar')
+  return result.ok ? (result.value ?? null) : (result.error ?? null)
+}
+
+export async function aiStopSidecar(): Promise<string | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<string>('ai_stop_sidecar')
+  return result.value ?? result.error ?? null
+}
+
+/** Realtime AI telemetry for the latency indicator (null while stopped). */
+export async function getAiTelemetry(): Promise<AiTelemetryInfo | null> {
+  if (!engineBridge.available) return null
+  const result = await engineBridge.callResult<AiTelemetryInfo>('get_ai_telemetry')
+  return result.value ?? null
+}
+
+/** Push converter parameters to the connected sidecar without a reconnect. */
+export async function configureAiSidecar(config?: Record<string, unknown>): Promise<AiActionResult> {
+  if (!engineBridge.available) return { ok: false, error: t('ai.desktopOnly') }
+  await engineBridge.setMixerState(snapshotOf(useMixer.getState()))
+  const ai = await engineBridge.configureAi(config ?? {})
+  if (!ai) return { ok: false, error: getLastEngineError() ?? t('ai.connectError') }
+  applyAiStatus(ai)
+  return { ok: true, ai }
 }

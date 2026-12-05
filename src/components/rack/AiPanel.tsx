@@ -1,9 +1,24 @@
-import { useState } from 'react'
-import { Cpu, Download, FolderOpen, Gauge, Plug, Power, RefreshCw, Sparkles, Waves } from '../../ui/icons'
+import { useEffect, useRef, useState } from 'react'
+import { Activity, Cpu, Download, FolderOpen, Gauge, Plug, Power, RefreshCw, Sparkles, Waves } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { STRIP_ORDER } from '../../data/defaults'
 import { useUi } from '../../store/useUi'
-import { connectAiSidecar, disconnectAiSidecar, pingAiSidecar } from '../../lib/engineControl'
+import {
+  aiConvertFile,
+  aiDownloadModel,
+  aiDownloadProgress,
+  aiImportModel,
+  aiListModels,
+  aiModelsDir,
+  aiStartSidecar,
+  aiStopSidecar,
+  configureAiSidecar,
+  connectAiSidecar,
+  disconnectAiSidecar,
+  getAiTelemetry,
+  pingAiSidecar,
+} from '../../lib/engineControl'
+import type { AiModelEntry, AiTelemetryInfo, AiVoicePresetDef } from '../../types'
 import { Knob } from '../controls/Knob'
 import { Switch } from '../controls/Switch'
 import { Select } from '../controls/Select'
@@ -29,7 +44,41 @@ const VOICE_PRESETS = [
   { id: 'whisper', pitch: 1, formant: 5, mix: 100 },
 ] as const
 
+/** Offline fallback when the sidecar is not connected yet (same ids/refs). */
+const RVC_PRESET_FALLBACK: AiVoicePresetDef[] = [
+  { id: 'anime-girl', name: 'Аниме-тянка', hf: 'ozada/onnx_rvc::woman_1.onnx', pitch: 2, formant: 2, note: 'MIT · ozada/onnx_rvc' },
+  { id: 'anime-boy', name: 'Аниме-парень', hf: 'ozada/onnx_rvc::woman_3.onnx', pitch: -6, formant: -6, note: 'MIT · ozada/onnx_rvc' },
+  { id: 'radio-host', name: 'Ведущая радио', hf: 'ozada/onnx_rvc::woman_2.onnx', pitch: 0, formant: 0, note: 'MIT · ozada/onnx_rvc' },
+]
+
+/** Old catalogue ids map onto the closest downloadable preset. */
+const LEGACY_MODEL_MAP: Record<string, string> = {
+  'rvc-aria': 'anime-girl',
+  'rvc-narrator': 'radio-host',
+  'rvc-radio': 'radio-host',
+  'rvc-anime': 'anime-girl',
+}
+
 const voiceKey = (id: string, part: 'name' | 'hint'): TKey => `voice.${id}.${part}` as TKey
+
+const isTypingTarget = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement &&
+  (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+
+const matchesHotkey = (event: KeyboardEvent, combo: string): boolean => {
+  const parts = combo.toLowerCase().split('+').map((part) => part.trim())
+  const key = parts[parts.length - 1]
+  if (
+    event.ctrlKey !== parts.includes('ctrl') ||
+    event.shiftKey !== parts.includes('shift') ||
+    event.altKey !== parts.includes('alt')
+  ) {
+    return false
+  }
+  if (/^[0-9]$/.test(key)) return event.code === `Digit${key}`
+  if (/^[a-z]$/.test(key)) return event.code === `Key${key.toUpperCase()}`
+  return event.key.toLowerCase() === key
+}
 
 export function AiPanel() {
   const t = useT()
@@ -40,14 +89,81 @@ export function AiPanel() {
   const setAi = useMixer((s) => s.setAi)
   const notify = useUi((s) => s.notify)
 
-  const model = models.find((m) => m.id === ai.modelId)
   const mode = ai.enabled ? ai.mode : 'off'
   const link = status.ai
   const connected = link.state === 'ready'
   const [busy, setBusy] = useState(false)
+  const [library, setLibrary] = useState<AiModelEntry[] | null>(null)
+  const [modelsDir, setModelsDir] = useState<string | null>(null)
+  const [presets, setPresets] = useState<AiVoicePresetDef[]>(RVC_PRESET_FALLBACK)
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [downloadNote, setDownloadNote] = useState<string | null>(null)
+  const [telemetry, setTelemetry] = useState<AiTelemetryInfo | null>(null)
+  const aliveRef = useRef(true)
+
+  const model = models.find((m) => m.id === ai.modelId) ?? models.find((m) => m.id === LEGACY_MODEL_MAP[ai.modelId])
+  const effectiveModelId = model?.id ?? ai.modelId
+
+  // Library state: refreshed from the sidecar whenever it is connected, so the
+  // download/import buttons reflect the real folder instead of a stale flag.
+  useEffect(() => {
+    aliveRef.current = true
+    return () => {
+      aliveRef.current = false
+    }
+  }, [])
+
+  const refreshLibrary = async () => {
+    const reply = await aiListModels()
+    if (!aliveRef.current) return
+    if (reply) {
+      setLibrary(reply.models)
+      setModelsDir(reply.dir)
+      if (reply.presets?.length) setPresets(reply.presets)
+    } else {
+      const dir = await aiModelsDir()
+      if (aliveRef.current && dir) setModelsDir(dir)
+    }
+  }
+
+  useEffect(() => {
+    if (connected) void refreshLibrary()
+  }, [connected])
+
+  // Honest latency indicator: measured per chunk by the engine, once per second.
+  useEffect(() => {
+    if (!connected) {
+      setTelemetry(null)
+      return
+    }
+    let cancelled = false
+    const tick = async () => {
+      const info = await getAiTelemetry()
+      if (!cancelled && info) setTelemetry(info)
+    }
+    void tick()
+    const timer = window.setInterval(() => void tick(), 1000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [connected])
+
+  const libraryFileFor = (presetId: string): string | null => {
+    const preset = presets.find((item) => item.id === presetId)
+    if (preset) return preset.hf.split('::')[1] ?? null
+    const entry = library?.find((item) => item.file === presetId || item.name === presetId)
+    return entry?.file ?? (library?.length ? presetId : null)
+  }
+
+  const installed = (presetId: string): boolean => {
+    const file = libraryFileFor(presetId)
+    if (library && file) return library.some((item) => item.backend === 'onnx' && item.file === file)
+    return Boolean(model?.installed)
+  }
 
   const converterConfig = () => ({
-    model: ai.modelId,
+    model: libraryFileFor(LEGACY_MODEL_MAP[ai.modelId] ?? ai.modelId),
     pitch: ai.pitch,
     formant: ai.formant,
     index_rate: ai.indexRate,
@@ -69,6 +185,7 @@ export function AiPanel() {
         ? t('ai.connected', { backend: result.ai?.backend ?? t('ai.unknown') })
         : result.error ?? t('ai.connectFailed'),
     )
+    if (result.ok) void refreshLibrary()
   }
 
   const disconnect = async () => {
@@ -77,6 +194,27 @@ export function AiPanel() {
     setBusy(false)
     if (result.ok) setAi({ local: true, mode: 'dsp' })
     notify(result.ok ? t('ai.disconnected') : result.error ?? t('ai.disconnectFailed'))
+  }
+
+  const startSidecar = async () => {
+    setBusy(true)
+    const message = await aiStartSidecar()
+    setBusy(false)
+    if (message && !message.toLowerCase().includes('не удалось')) {
+      notify(t('ai.sidecarStarted', { message }))
+      // The sidecar needs a moment to open the port before the handshake.
+      await new Promise((resolve) => setTimeout(resolve, 900))
+      await connect()
+    } else {
+      notify(t('ai.sidecarStartFailed', { error: message ?? t('ai.desktopOnly') }))
+    }
+  }
+
+  const stopSidecar = async () => {
+    setBusy(true)
+    const message = await aiStopSidecar()
+    setBusy(false)
+    if (message) notify(message)
   }
 
   const applyVoice = (preset: (typeof VOICE_PRESETS)[number]) => {
@@ -93,6 +231,118 @@ export function AiPanel() {
     notify(t('ai.voice', { name: t(voiceKey(preset.id, 'name')) }))
   }
 
+  /** Download (if needed) then apply an RVC voice preset end-to-end. */
+  const applyRvcPreset = async (preset: AiVoicePresetDef) => {
+    if (!connected) {
+      notify(t('ai.rvcNotConnected'))
+      return
+    }
+    if (!installed(preset.id)) {
+      const file = preset.hf.split('::')[1]
+      if (!file) return
+      setDownloadingId(preset.id)
+      setDownloadNote(null)
+      const started = await aiDownloadModel(preset.hf)
+      if (!started) {
+        setDownloadingId(null)
+        notify(t('ai.desktopOnly'))
+        return
+      }
+      // The download runs in Rust; poll the shared progress snapshot.
+      while (aliveRef.current) {
+        await new Promise((resolve) => setTimeout(resolve, 600))
+        const progress = await aiDownloadProgress()
+        if (!progress) break
+        if (!progress.active) {
+          setDownloadingId(null)
+          if (progress.error) {
+            notify(t('ai.rvcDownloadFailed', { error: progress.error }))
+            return
+          }
+          notify(t('ai.rvcDownloaded', { name: preset.name }))
+          break
+        }
+        setDownloadNote(`${progress.done}/${progress.total} · ${progress.stage}`)
+      }
+      await refreshLibrary()
+    }
+    setAi({
+      modelId: preset.id,
+      pitch: preset.pitch,
+      formant: preset.formant,
+      enabled: true,
+      mode: 'ai',
+      local: false,
+      source: ai.source ?? 'hw1',
+    })
+    notify(t('ai.rvcApplied', { name: preset.name }))
+    // Push the new model/pitch to the live converter without a reconnect.
+    const configured = await configureAiSidecar(converterConfig())
+    if (!configured.ok) void connect()
+  }
+
+  // Voice hotkeys: Ctrl+Alt+1..n — RVC presets, Ctrl+Alt+0 — voice off.
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target)) return
+      if (matchesHotkey(event, 'ctrl+alt+0')) {
+        event.preventDefault()
+        setAi({ enabled: false, local: false })
+        return
+      }
+      const index = ['ctrl+alt+1', 'ctrl+alt+2', 'ctrl+alt+3'].findIndex((combo) => matchesHotkey(event, combo))
+      if (index >= 0 && presets[index]) {
+        event.preventDefault()
+        void applyRvcPreset(presets[index])
+      }
+    }
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [presets, ai, connected, library])
+
+  const importModel = async () => {
+    try {
+      const { open } = await import('@tauri-apps/plugin-dialog')
+      const picked = await open({
+        multiple: false,
+        title: t('ai.importPick'),
+        filters: [{ name: 'RVC models', extensions: ['onnx', 'pth', 'index', 'npy'] }],
+      })
+      if (typeof picked !== 'string' || !picked) return
+      const result = await aiImportModel(picked, modelsDir ?? undefined)
+      if (result) {
+        notify(t('ai.importDone', { file: result.file }))
+        await refreshLibrary()
+      } else {
+        notify(t('ai.importFailed', { error: t('ai.desktopOnly') }))
+      }
+    } catch (error) {
+      notify(t('ai.importFailed', { error: String(error) }))
+    }
+  }
+
+  const convertFile = async () => {
+    try {
+      const { open, save } = await import('@tauri-apps/plugin-dialog')
+      const picked = await open({
+        multiple: false,
+        title: t('ai.convertPick'),
+        filters: [{ name: 'Audio', extensions: ['wav', 'flac', 'ogg', 'mp3'] }],
+      })
+      if (typeof picked !== 'string' || !picked) return
+      const target = await save({ title: t('ai.convertSave'), defaultPath: 'nexus-voice.wav' })
+      if (typeof target !== 'string' || !target) return
+      setBusy(true)
+      const result = await aiConvertFile(picked, target, converterConfig())
+      setBusy(false)
+      if (result) notify(t('ai.convertDone', { output: result.output, seconds: result.seconds, rate: result.sampleRate }))
+      else notify(t('ai.convertFailed', { error: t('ai.desktopOnly') }))
+    } catch (error) {
+      setBusy(false)
+      notify(t('ai.convertFailed', { error: String(error) }))
+    }
+  }
+
   const ping = async () => {
     setBusy(true)
     const result = await pingAiSidecar()
@@ -103,6 +353,23 @@ export function AiPanel() {
         : result.error ?? t('ai.noPong'),
     )
   }
+
+  // Honest end-to-end voice latency: engine buffering + sidecar round-trip.
+  const latencyMs =
+    telemetry && telemetry.active
+      ? Math.round(telemetry.latencyMs + telemetry.lastRoundtripMs + ai.crossfadeMs)
+      : null
+
+  const modelCards = library && library.length > 0 ? library : models.map((item) => ({
+    name: LEGACY_MODEL_MAP[item.id] ?? item.id,
+    file: libraryFileFor(LEGACY_MODEL_MAP[item.id] ?? item.id) ?? item.id,
+    backend: 'onnx' as const,
+    sizeMb: item.sizeMb,
+    sampleRate: item.sampleRate,
+    hasIndex: false,
+    installed: item.installed,
+    note: undefined,
+  }))
 
   return (
     <>
@@ -186,6 +453,68 @@ export function AiPanel() {
         </div>
       </section>
 
+      <section className="fx-block">
+        <header className="fx-block-head">
+          <span className="fx-icon"><Sparkles size={13} /></span>
+          <span className="fx-title">{t('ai.rvcPresets')}</span>
+          <span className="fx-sub">{connected ? 'RVC v2' : t('ai.offlineSidecar')}</span>
+        </header>
+        <div className="fx-block-body">
+          <div className="voice-preset-grid">
+            {presets.map((preset, index) => {
+              const done = installed(preset.id)
+              const active = !ai.local && ai.enabled && effectiveModelId === preset.id
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  className={`voice-preset${active ? ' on' : ''}`}
+                  onClick={() => void applyRvcPreset(preset)}
+                  disabled={downloadingId === preset.id}
+                  title={`${preset.note} · ${t('ai.hotkeys')}`}
+                >
+                  <span className="voice-preset-name">
+                    {preset.name}
+                    <span className="tag" style={{ marginLeft: 6 }}>Ctrl+Alt+{index + 1}</span>
+                  </span>
+                  <span className="voice-preset-meta">
+                    {downloadingId === preset.id
+                      ? (downloadNote ?? t('ai.rvcDownloading', { done: 0, total: 1 }))
+                      : done
+                        ? t('ai.rvcApply')
+                        : `${t('ai.download')} · ${preset.hf.split('::')[1]}`}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <p className="tiny faint" style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
+            {t('ai.rvcSub')}
+          </p>
+        </div>
+      </section>
+
+      <section className="fx-block">
+        <header className="fx-block-head">
+          <span className="fx-icon"><Activity size={13} /></span>
+          <span className="fx-title">{t('ai.latencyLabel')}</span>
+          <span className="fx-sub">{telemetry?.active ? t('ai.latencyLive') : t('ai.latencyIdle')}</span>
+        </header>
+        <div className="fx-block-body">
+          <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <span style={{ fontSize: 22, fontWeight: 700, color: latencyMs && latencyMs > 1000 ? 'var(--warning, #d9893d)' : 'var(--good)' }}>
+              {latencyMs !== null ? t('ai.latencyValue', { ms: latencyMs }) : '—'}
+            </span>
+            <span className="tag">
+              RTF {telemetry ? telemetry.rtf.toFixed(2) : '—'} · drop {telemetry?.chunksDropped ?? 0} · underrun {telemetry?.underruns ?? 0}
+            </span>
+          </div>
+          <p className="tiny faint" style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
+            {t('ai.latencyTip')}
+          </p>
+        </div>
+      </section>
+
       <AiConfig />
 
       <section className="fx-block">
@@ -209,9 +538,14 @@ export function AiPanel() {
                 <Power size={12} /> {t('ai.disconnect')}
               </button>
             ) : (
-              <button type="button" className="btn small grow" onClick={connect} disabled={busy}>
-                <Plug size={12} /> {t('ai.connectSidecar')}
-              </button>
+              <>
+                <button type="button" className="btn small grow" onClick={connect} disabled={busy}>
+                  <Plug size={12} /> {t('ai.connectSidecar')}
+                </button>
+                <button type="button" className="btn small" onClick={startSidecar} disabled={busy} title="tools/ai-sidecar">
+                  <Cpu size={12} /> {t('ai.startSidecar')}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -222,6 +556,11 @@ export function AiPanel() {
             >
               <RefreshCw size={12} />
             </button>
+            {connected ? (
+              <button type="button" className="btn small" onClick={stopSidecar} disabled={busy} title="tools/ai-sidecar">
+                <Power size={12} />
+              </button>
+            ) : null}
           </div>
           <p className="tiny faint" style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
             {link.message}
@@ -270,45 +609,58 @@ export function AiPanel() {
             <Cpu size={13} />
           </span>
           <span className="fx-title">{t('ai.voiceModel')}</span>
-          <span className="fx-sub">{t('ai.installed', { n: models.filter((m) => m.installed).length })}</span>
+          <span className="fx-sub">{t('ai.installed', { n: (library ?? modelCards).filter((item) => item.installed).length })}</span>
         </header>
         <div className="fx-block-body">
           <div className="model-list">
-            {models.map((item) => (
+            {modelCards.map((item) => (
               <button
-                key={item.id}
+                key={item.file}
                 type="button"
-                className={`model-card${item.id === ai.modelId ? ' on' : ''}`}
+                className={`model-card${item.file === libraryFileFor(effectiveModelId) ? ' on' : ''}`}
                 onClick={() => {
-                  setAi({ modelId: item.id })
-                  if (!item.installed) notify(t('ai.notDownloaded', { name: item.name }))
+                  const preset = presets.find((candidate) => candidate.hf.split('::')[1] === item.file)
+                  if (preset) void applyRvcPreset(preset)
+                  else if (item.installed) setAi({ modelId: item.file })
+                  else notify(`${item.name}: ${item.note ?? t('ai.needsConversion')}`)
                 }}
               >
                 <span className="model-avatar">{item.name.slice(0, 1)}</span>
                 <span className="model-info">
                   <span className="model-name">{item.name}</span>
                   <span className="model-meta">
-                    <span>{item.language}</span>
-                    <span>·</span>
-                    <span>{(item.sampleRate / 1000).toFixed(0)} kHz</span>
+                    <span>{item.backend === 'pth' ? '.pth' : '.onnx'}</span>
                     <span>·</span>
                     <span>{item.sizeMb} MB</span>
-                    <span>·</span>
-                    <span className="tag">RTF {item.rtf.toFixed(2)}</span>
+                    {item.sampleRate ? (
+                      <>
+                        <span>·</span>
+                        <span>{(item.sampleRate / 1000).toFixed(0)} kHz</span>
+                      </>
+                    ) : null}
+                    {item.hasIndex ? <span className="tag">index</span> : null}
                   </span>
                 </span>
                 <span className="model-install" style={item.installed ? { color: 'var(--good)' } : undefined}>
-                  {item.installed ? '✓' : t('ai.download')}
+                  {item.installed ? '✓' : item.note ?? t('ai.needsConversion')}
                 </span>
               </button>
             ))}
           </div>
           <div className="row" style={{ marginTop: 8 }}>
-            <button type="button" className="btn small grow" onClick={() => notify(t('ai.importNote'))}>
+            <button type="button" className="btn small grow" onClick={() => void importModel()}>
               <Download size={12} /> {t('ai.importModel')}
             </button>
-            <button type="button" className="btn small" onClick={() => notify(t('ai.modelsFolder'))}>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => notify(t('ai.modelsDir', { dir: modelsDir ?? 'Documents/Nexus-Mixer/VoiceModels' }))}
+              title={modelsDir ?? 'Documents/Nexus-Mixer/VoiceModels'}
+            >
               <FolderOpen size={12} />
+            </button>
+            <button type="button" className="btn small grow" onClick={() => void convertFile()} disabled={busy}>
+              <Waves size={12} /> {t('ai.convertFile')}
             </button>
           </div>
         </div>
