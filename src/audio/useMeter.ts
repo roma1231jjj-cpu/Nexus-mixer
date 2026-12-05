@@ -12,8 +12,8 @@ export interface MeterRefs {
 }
 
 /** Ballistics in seconds; the engine already releases peaks at 24 dB/s. */
-const ATTACK_TAU = 0.014
-const RELEASE_TAU = 0.22
+const ATTACK_TAU = 0.015
+const RELEASE_TAU = 0.25
 const PEAK_FALL_PER_SEC = 0.42
 
 const alpha = (delta: number, tau: number): number => 1 - Math.exp(-delta / tau)

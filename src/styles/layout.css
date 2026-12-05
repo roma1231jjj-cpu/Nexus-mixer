@@ -814,25 +814,6 @@
   overflow: hidden;
 }
 
-.meter-fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 99px;
-  background: linear-gradient(0deg, var(--good) 0%, var(--good) 62%, var(--warn) 82%, var(--bad) 100%);
-  transition: height 0.06s linear;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--good) 40%, transparent));
-}
-
-.meter-fill::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: repeating-linear-gradient(0deg, transparent 0 4px, rgba(0, 0, 0, 0.45) 4px 5px);
-  border-radius: inherit;
-}
-
 .meter-peak {
   position: absolute;
   left: 0;
@@ -1218,10 +1199,8 @@
 .bus-meter span {
   flex: 1;
   border-radius: 99px;
-  background: linear-gradient(90deg, var(--good), var(--good) 70%, var(--warn) 88%, var(--bad));
+  background: var(--accent);
   transform-origin: left;
-  transition: transform 0.06s linear;
-  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--good) 35%, transparent));
 }
 
 .bus-device {

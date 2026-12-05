@@ -845,16 +845,6 @@ a {
   overflow: hidden;
 }
 
-.section-strips .strip-meters .meter-fill {
-  border-radius: 1px;
-  filter: none;
-  background: linear-gradient(0deg, var(--good) 0%, var(--good) 58%, var(--warn) 82%, var(--bad) 100%);
-}
-
-.section-strips .strip-meters .meter-fill::after {
-  background: repeating-linear-gradient(0deg, transparent 0 5px, rgba(0, 0, 0, 0.34) 5px 6px);
-}
-
 .section-strips .strip-meters .meter-peak {
   height: 1px;
   opacity: 0.55;
@@ -1385,8 +1375,7 @@ a {
 
 .bus-fader-row .bus-meter span {
   border-radius: 0;
-  filter: none;
-  background: linear-gradient(90deg, var(--good) 0%, var(--good) 62%, var(--warn) 84%, var(--bad) 100%);
+  background: var(--accent);
 }
 
 .bus-foot {

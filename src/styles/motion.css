@@ -212,28 +212,14 @@
 /* -------------------------------- meters --------------------------------- */
 
 /*
- * The track owns the gradient; `.meter-shade` is an opaque panel-coloured
- * overlay scaled from the bottom. This keeps the green/amber/red stops anchored
- * to the meter while the movement stays on the compositor.
+ * One continuous amber bar per channel: the track is solid `--accent`
+ * (dark #E8A33D, light #9A650D, studio #D9893D) and `.meter-shade` is an
+ * opaque panel-coloured overlay scaled from the bottom, so level movement
+ * stays on the compositor with no steps, bands or red cap.
  */
-.meter {
-  background: linear-gradient(
-    0deg,
-    var(--good) 0%,
-    var(--good) 56%,
-    var(--warn) 80%,
-    var(--bad) 100%
-  );
-}
-
+.meter,
 .section-strips .strip-meters .meter {
-  background: linear-gradient(
-    0deg,
-    var(--good) 0%,
-    var(--good) 56%,
-    var(--warn) 80%,
-    var(--bad) 100%
-  );
+  background: var(--accent);
 }
 
 .meter-shade {
@@ -243,27 +229,6 @@
   background: var(--meter-off);
   transform-origin: bottom;
   pointer-events: none;
-}
-
-.meter-ticks {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 5px,
-    rgba(0, 0, 0, 0.36) 5px 6px
-  );
-  opacity: 0.8;
-}
-
-:root[data-theme='light'] .meter-ticks {
-  background: repeating-linear-gradient(
-    0deg,
-    transparent 0 5px,
-    rgba(15, 18, 24, 0.14) 5px 6px
-  );
 }
 
 .meter-peak {

@@ -2231,10 +2231,6 @@ body {
   box-shadow: none;
 }
 
-.section-strips .strip-track .meter-fill {
-  filter: none;
-}
-
 .section-strips .strip-track .meter-peak {
   height: 1px;
   opacity: 0.85;
