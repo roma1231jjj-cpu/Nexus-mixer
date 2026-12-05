@@ -1375,7 +1375,7 @@ a {
 
 .bus-fader-row .bus-meter span {
   border-radius: 0;
-  background: var(--accent);
+  background: linear-gradient(90deg, var(--good) 0%, var(--good) 62%, var(--warn) 84%, var(--bad) 100%);
 }
 
 .bus-foot {

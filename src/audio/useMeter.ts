@@ -24,8 +24,8 @@ const alpha = (delta: number, tau: number): number => 1 - Math.exp(-delta / tau)
  *
  * `source` selects a strip/bus from the latest `get_meter_levels` snapshot.
  * All meters share one requestAnimationFrame loop; smoothing is frame-rate
- * independent, and vertical bars move through `scaleY` so the compositor does
- * the work instead of the layout engine.
+ * independent, and vertical bars move through `scaleY` on a top-anchored
+ * shade so the compositor does the work instead of the layout engine.
  */
 export const useMeter = (
   active: boolean,

@@ -3,9 +3,10 @@ import type { MeterRefs } from '../../audio/useMeter'
 /**
  * Two vertical meters fed by `useMeter` refs.
  *
- * One continuous amber bar per channel: the track owns the colour and an
- * opaque shade slides over it, so the bar grows bottom-up through a
- * compositor transform with no visible steps or colour bands.
+ * The classic green→amber→red scale lives on the track and an opaque shade
+ * anchored to the top slides away as the level rises, so the bar is revealed
+ * bottom-up through a compositor transform without stretching the colour
+ * stops (a scaled gradient showed red at low levels).
  */
 export function StereoMeter({ meter }: { meter: MeterRefs }) {
   return (

@@ -212,14 +212,21 @@
 /* -------------------------------- meters --------------------------------- */
 
 /*
- * One continuous amber bar per channel: the track is solid `--accent`
- * (dark #E8A33D, light #9A650D, studio #D9893D) and `.meter-shade` is an
- * opaque panel-coloured overlay scaled from the bottom, so level movement
- * stays on the compositor with no steps, bands or red cap.
+ * Classic PPM scale on the track: green at the bottom, amber in the upper
+ * third, red at the top. `.meter-shade` is an opaque panel-coloured overlay
+ * anchored to the TOP and scaled with (1 - level), so the coloured bar is
+ * revealed from the bottom edge upward while the movement stays on the
+ * compositor with no steps or bands.
  */
 .meter,
 .section-strips .strip-meters .meter {
-  background: var(--accent);
+  background: linear-gradient(
+    0deg,
+    var(--good) 0%,
+    var(--good) 56%,
+    var(--warn) 80%,
+    var(--bad) 100%
+  );
 }
 
 .meter-shade {
@@ -227,7 +234,7 @@
   inset: 0;
   border-radius: inherit;
   background: var(--meter-off);
-  transform-origin: bottom;
+  transform-origin: top;
   pointer-events: none;
 }
 
@@ -237,7 +244,7 @@
 }
 
 .bus-meter span {
-  background: linear-gradient(90deg, var(--good), var(--good) 55%, var(--accent-bright));
+  background: linear-gradient(90deg, var(--good) 0%, var(--good) 70%, var(--warn) 88%, var(--bad) 100%);
   transition: transform 0.05s linear;
 }
 
