@@ -110,6 +110,10 @@ pub struct AiRealtimeStats {
     pub chunks_sent: AtomicU64,
     pub chunks_returned: AtomicU64,
     pub chunks_dropped: AtomicU64,
+    /// Chunks whose wet audio missed the 400 ms deadline: the sidecar is
+    /// slower than realtime and the UI must say so instead of silently
+    /// dropping (audit-3, overload indication).
+    pub deadline_misses: AtomicU64,
     pub last_roundtrip_us: AtomicU64,
     rtf_milli: AtomicU64,
 }
@@ -232,6 +236,9 @@ pub struct AiTelemetry {
     pub latency_ms: f32,
     pub source_db: f32,
     pub last_roundtrip_ms: f32,
+    pub deadline_misses: u64,
+    /// Conversion slower than realtime (rtf < 1 is healthy, >= 1 overloads).
+    pub overloaded: bool,
 }
 
 impl AiTelemetry {
@@ -255,6 +262,8 @@ impl AiTelemetry {
             latency_ms: buffered_frames as f32 / rate * 1000.0,
             source_db,
             last_roundtrip_ms: stats.last_roundtrip_us.load(Ordering::Relaxed) as f32 / 1_000.0,
+            deadline_misses: stats.deadline_misses.load(Ordering::Relaxed),
+            overloaded: stats.rtf() >= 1.0 || stats.deadline_misses.load(Ordering::Relaxed) > 0,
         }
     }
 }
@@ -531,6 +540,7 @@ fn run_ai(
             }
         } else {
             stats.chunks_dropped.fetch_add(1, Ordering::Relaxed);
+            stats.deadline_misses.fetch_add(1, Ordering::Relaxed);
             wet.clear();
         }
     }
@@ -586,5 +596,27 @@ mod tests {
         let telemetry = AiTelemetry::from_shared(true, &stats, 48_000, linear_to_db(1e-6), 2_880);
         assert!(telemetry.active);
         assert!((telemetry.latency_ms - 60.0).abs() < 0.01);
+        assert!(!telemetry.overloaded);
+    }
+
+    #[test]
+    fn ai_telemetry_flags_overload_from_rtf_and_deadline_misses() {
+        let stats = AiRealtimeStats::default();
+        // rtf < 1 → healthy.
+        stats.note_rtf(0.5);
+        assert!(!AiTelemetry::from_shared(true, &stats, 48_000, 0.0, 0).overloaded);
+        // rtf >= 1 → the conversion cannot keep up with realtime (blended
+        // from a fresh counter: first over-budget chunk crosses the line).
+        let slow = AiRealtimeStats::default();
+        slow.note_rtf(1.2);
+        slow.note_rtf(1.2);
+        assert!(AiTelemetry::from_shared(true, &slow, 48_000, 0.0, 0).overloaded);
+        // A missed 400 ms deadline overloads even a fast average.
+        let fresh = AiRealtimeStats::default();
+        fresh.note_rtf(0.5);
+        fresh.deadline_misses.fetch_add(1, Ordering::Relaxed);
+        let telemetry = AiTelemetry::from_shared(true, &fresh, 48_000, 0.0, 0);
+        assert!(telemetry.overloaded);
+        assert_eq!(telemetry.deadline_misses, 1);
     }
 }

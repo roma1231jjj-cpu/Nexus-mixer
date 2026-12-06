@@ -99,6 +99,7 @@ export const rack: Rack = {
   'ai.voice': 'Voice: {name}',
   'ai.pong': 'Sidecar answered · {ms} ms',
   'ai.noPong': 'The sidecar did not answer',
+  'ai.overload': 'Overloaded: conversion cannot keep up with realtime — raise the chunk size or use file conversion',
   'ai.opFailedGeneric': 'The sidecar reported an error',
   'ai.unknown': 'unknown',
   'ai.rvcPresets': 'RVC presets · real voice changer',

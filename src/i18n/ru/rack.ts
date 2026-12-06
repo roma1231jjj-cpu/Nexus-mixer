@@ -97,6 +97,7 @@ export const rack = {
   'ai.voice': 'Голос: {name}',
   'ai.pong': 'Sidecar отвечает · {ms} мс',
   'ai.noPong': 'Sidecar не ответил',
+  'ai.overload': 'Перегрузка: конверсия не успевает за реальным временем — увеличьте чанк или используйте офлайн-конверсию',
   'ai.opFailedGeneric': 'Sidecar сообщил об ошибке',
   'ai.unknown': 'unknown',
   'ai.rvcPresets': 'RVC-пресеты · настоящий войсчейнджер',

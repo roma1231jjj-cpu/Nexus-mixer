@@ -531,6 +531,11 @@ export function AiPanel() {
               RTF {telemetry ? telemetry.rtf.toFixed(2) : '—'} · drop {telemetry?.chunksDropped ?? 0} · underrun {telemetry?.underruns ?? 0}
             </span>
           </div>
+          {telemetry?.overloaded ? (
+            <p className="tiny" style={{ margin: '6px 0 0', color: 'var(--warning, #d9893d)', fontWeight: 600 }}>
+              {t('ai.overload')}
+            </p>
+          ) : null}
           <p className="tiny faint" style={{ margin: '8px 0 0', lineHeight: 1.45 }}>
             {t('ai.latencyTip')}
           </p>

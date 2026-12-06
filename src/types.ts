@@ -463,4 +463,6 @@ export interface AiTelemetryInfo {
   latencyMs: number
   sourceDb: number
   lastRoundtripMs: number
+  deadlineMisses: number
+  overloaded: boolean
 }

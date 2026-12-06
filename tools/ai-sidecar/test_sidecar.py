@@ -16,6 +16,7 @@ import json
 import os
 import struct
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 
@@ -107,6 +108,68 @@ class RateLearningConverter(sidecar.PassthroughConverter):
         return {"engineRate": self.engine_rate}
 
 
+class SlowConverter(sidecar.PassthroughConverter):
+    """Backend whose inference takes a visible amount of wall time."""
+
+    def __init__(self, seconds: float) -> None:
+        super().__init__()
+        self.seconds = seconds
+
+    def process(self, samples):
+        time.sleep(self.seconds)
+        return samples
+
+
+async def concurrent_control_test() -> None:
+    """Control traffic must not wait behind a running inference.
+
+    Inference runs on the ordered worker thread (optimization): while one
+    connection waits for a converted chunk, a second connection still gets an
+    immediate pong. Frame order on the audio connection is kept by the
+    single-worker pool.
+    """
+    converter = SlowConverter(0.3)
+    server, port = await start_session(converter)
+    audio_reader, audio_writer = await asyncio.open_connection("127.0.0.1", port)
+    ctl_reader, ctl_writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        for writer in (audio_writer, ctl_writer):
+            await sidecar.write_json(
+                writer,
+                {
+                    "type": "hello",
+                    "protocol": sidecar.PROTOCOL_VERSION,
+                    "client": "self-test",
+                    "sample_rate": 48_000,
+                    "chunk_frames": 1_920,
+                    "channels": 1,
+                },
+            )
+        for reader in (audio_reader, ctl_reader):
+            kind, payload = await sidecar.read_frame(reader)
+            assert json.loads(payload)["type"] == "ready"
+
+        body = struct.pack("<I", 1) + struct.pack("<4f", 0.0, 0.0, 0.0, 0.0)
+        await sidecar.write_frame(audio_writer, sidecar.KIND_AUDIO, body)
+        await asyncio.sleep(0.05)  # inference is now running on the worker
+        started = time.perf_counter()
+        await sidecar.write_frame(ctl_writer, sidecar.KIND_PING, b"")
+        kind, _ = await sidecar.read_frame(ctl_reader)
+        assert kind == sidecar.KIND_PONG
+        ping_ms = (time.perf_counter() - started) * 1000
+        assert ping_ms < 150, ping_ms
+        # The audio answer still arrives, in order.
+        kind, _ = await sidecar.read_frame(audio_reader)
+        assert kind == sidecar.KIND_AUDIO
+        print("sidecar concurrent control test: OK (%.1f ms ping during inference)" % ping_ms)
+    finally:
+        for writer in (audio_writer, ctl_writer):
+            writer.close()
+            await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+
+
 async def handshake_learns_rate_test() -> None:
     converter = RateLearningConverter(48_000)
     server, port = await start_session(converter)
@@ -180,6 +243,7 @@ async def onnx_test() -> None:
 async def main() -> int:
     await transport_test()
     await handshake_learns_rate_test()
+    await concurrent_control_test()
     if "--with-onnx" in sys.argv:
         await onnx_test()
     print("sidecar self-test: OK")
