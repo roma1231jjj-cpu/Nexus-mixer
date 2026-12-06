@@ -13,6 +13,7 @@ import { RichText } from './RichText'
 import { useT, useLang, useLocale } from '../i18n'
 import { useAppVersion } from '../lib/useAppVersion'
 import { applyFullPreset, exportFullPreset, validateFullPreset } from '../lib/fullPreset'
+import { usePanelClass, usePanelClosing, useVeilClass } from '../lib/panelFx'
 
 export function SettingsDrawer() {
   const t = useT()
@@ -69,7 +70,11 @@ export function SettingsDrawer() {
     applyMotion(pref)
   }
 
-  if (!open) return null
+  const closingFx = usePanelClosing()
+  const drawerClass = usePanelClass('drawer glass-strong')
+  const veilClass = useVeilClass('drawer-backdrop')
+
+  if (!open && !closingFx) return null
 
   const latency = status.latencyMs
 
@@ -84,8 +89,8 @@ export function SettingsDrawer() {
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={() => setOpen(false)} />
-      <aside className="drawer glass-strong" aria-label={t('settings.title')}>
+      <div className={veilClass} onClick={() => setOpen(false)} />
+      <aside className={drawerClass} aria-label={t('settings.title')}>
         <header className="drawer-head">
           <Settings size={16} className="accent" />
           <div>

@@ -5,6 +5,7 @@ import { useUi } from '../store/useUi'
 import { STRIP_ORDER } from '../data/defaults'
 import { DeviceSelect } from './controls/DeviceSelect'
 import { useT } from '../i18n'
+import { PanelFx } from '../lib/panelFx'
 
 export function AddSourceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT()
@@ -52,17 +53,17 @@ export function AddSourceDialog({ open, onClose }: { open: boolean; onClose: () 
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open) return null
-
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="dialog add-source-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('addSource.aria')}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <PanelFx open={open} variant="drawer-right" gate>
+      {(closing) => (
+        <div className={`dialog-backdrop fx-veil${closing ? ' fx-closing' : ''}`} role="presentation" onMouseDown={onClose}>
+          <section
+            className={`dialog add-source-dialog fx-surface fx-drawer-right${closing ? ' fx-closing' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('addSource.aria')}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
         <header className="dialog-head">
           <span className="dialog-icon"><Plus size={17} /></span>
           <div>
@@ -124,8 +125,10 @@ export function AddSourceDialog({ open, onClose }: { open: boolean; onClose: () 
           >
             <Plus size={14} /> {t('addSource.add')}
           </button>
-        </footer>
-      </section>
-    </div>
+          </footer>
+        </section>
+        </div>
+      )}
+    </PanelFx>
   )
 }

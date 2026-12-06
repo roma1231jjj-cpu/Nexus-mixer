@@ -16,6 +16,7 @@ import {
 import { useUi } from '../store/useUi'
 import { useT, type TKey } from '../i18n'
 import { RichText } from './RichText'
+import { usePanelClass, usePanelClosing, useVeilClass } from '../lib/panelFx'
 
 type Block =
   | { k: 'p'; t: TKey; cls?: string }
@@ -205,7 +206,10 @@ export function GuideSheet() {
   const t = useT()
   const open = useUi((s) => s.guideOpen)
   const setOpen = useUi((s) => s.setGuideOpen)
-  if (!open) return null
+  const closingFx = usePanelClosing()
+  const sheetClass = usePanelClass('guide-sheet glass-strong')
+  const veilClass = useVeilClass('drawer-backdrop')
+  if (!open && !closingFx) return null
 
   const renderBlock = (block: Block, index: number) => {
     switch (block.k) {
@@ -267,8 +271,8 @@ export function GuideSheet() {
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={() => setOpen(false)} />
-      <aside className="guide-sheet glass-strong" role="dialog" aria-modal="true" aria-label={t('guide.aria')}>
+      <div className={veilClass} onClick={() => setOpen(false)} />
+      <aside className={sheetClass} role="dialog" aria-modal="true" aria-label={t('guide.aria')}>
         <header className="drawer-head">
           <BookOpen size={16} className="accent" />
           <div>

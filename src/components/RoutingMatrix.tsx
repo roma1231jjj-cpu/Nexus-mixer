@@ -5,6 +5,7 @@ import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
 import { FADER_MAX, FADER_MIN, clamp, dbLabel } from '../lib/format'
 import type { BusId, StripId } from '../types'
 import { translate, useLang, useT } from '../i18n'
+import { usePanelClass, usePanelClosing, useVeilClass } from '../lib/panelFx'
 
 function MatrixCell({ stripId, bus }: { stripId: StripId; bus: BusId }) {
   const route = useMixer((s) => s.strips[stripId].routing[bus])
@@ -62,6 +63,7 @@ function MatrixCell({ stripId, bus }: { stripId: StripId; bus: BusId }) {
 
 export function RoutingMatrix() {
   const t = useT()
+  const matrixOpen = useMixer((s) => s.matrixOpen)
   const strips = useMixer((s) => s.strips)
   const buses = useMixer((s) => s.buses)
   const sourceCount = useMixer((s) => s.sourceCount)
@@ -69,15 +71,20 @@ export function RoutingMatrix() {
   const selectStrip = useMixer((s) => s.selectStrip)
   const matrixRef = useRef<HTMLElement>(null)
   const visibleStrips = STRIP_ORDER.slice(0, sourceCount)
+  const closingFx = usePanelClosing()
+  const overlayClass = useVeilClass('matrix-overlay')
+  const panelClass = usePanelClass('matrix')
 
   useEffect(() => {
     matrixRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [])
 
+  if (!matrixOpen && !closingFx) return null
+
   return (
-    <div className="matrix-overlay" onMouseDown={() => setMatrixOpen(false)}>
+    <div className={overlayClass} onMouseDown={() => setMatrixOpen(false)}>
       <section
-        className="matrix"
+        className={panelClass}
         ref={matrixRef}
         role="dialog"
         aria-modal="true"

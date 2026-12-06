@@ -7,6 +7,7 @@ import { engineBridge } from '../lib/engineBridge'
 import { DeviceSelect } from './controls/DeviceSelect'
 import { useT } from '../i18n'
 import { RichText } from './RichText'
+import { PanelFx } from '../lib/panelFx'
 
 const B_BUSES = BUS_ORDER.filter((id) => id.startsWith('B'))
 
@@ -18,8 +19,6 @@ export function CableSetupDialog({ open, onClose }: { open: boolean; onClose: ()
   const setBus = useMixer((s) => s.setBus)
   const notify = useUi((s) => s.notify)
   const [busy, setBusy] = useState(false)
-
-  if (!open) return null
 
   const virtual = devices.filter(
     (device) => device.kind === 'virtual-playback' && !/16\s*ch/i.test(device.name),
@@ -43,14 +42,16 @@ export function CableSetupDialog({ open, onClose }: { open: boolean; onClose: ()
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="dialog cable-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('cable.aria')}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <PanelFx open={open} variant="drawer-right" gate>
+      {(closing) => (
+        <div className={`dialog-backdrop fx-veil${closing ? ' fx-closing' : ''}`} role="presentation" onMouseDown={onClose}>
+          <section
+            className={`dialog cable-dialog fx-surface fx-drawer-right${closing ? ' fx-closing' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('cable.aria')}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
         <header className="dialog-head">
           <span className="dialog-icon"><Cable size={18} /></span>
           <div>
@@ -114,7 +115,9 @@ export function CableSetupDialog({ open, onClose }: { open: boolean; onClose: ()
           </button>
         </footer>
       </section>
-    </div>
+        </div>
+      )}
+    </PanelFx>
   )
 }
 

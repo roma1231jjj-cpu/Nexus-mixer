@@ -12,6 +12,7 @@ import { MidiLearnPanel } from '../MidiLearnPanel'
 import { VcaPanel } from './VcaPanel'
 import { PanelSkeleton } from '../PanelSkeleton'
 import { useT, type TKey } from '../../i18n'
+import { usePanelClass, useVeilClass } from '../../lib/panelFx'
 import type { Bus, Strip } from '../../types'
 
 const AiPanel = lazy(() => import('./AiPanel'))
@@ -158,9 +159,13 @@ export function RackDock({ onClose }: { onClose: () => void }) {
   const sequencerRunning = useUi((s) => s.sequencerRunning)
   const sequencerStopAll = useUi((s) => s.sequencerStopAll)
   const sequencerVisible = sequencerRunning && activeTab !== 'sound'
+  const dockClass = usePanelClass('rack-dock')
+  const veilClass = useVeilClass('rack-scrim')
 
   return (
-    <aside className="rack-dock" aria-label={t('rack.panelAria')}>
+    <>
+      <button type="button" className={veilClass} aria-label={t('app.closePanel')} onClick={onClose} />
+      <aside className={dockClass} aria-label={t('rack.panelAria')}>
       <div className="rack-content">
         <header className="rack-header">
           <div className="rack-header-titles">
@@ -216,6 +221,7 @@ export function RackDock({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </aside>
+    </>
   )
 }
 

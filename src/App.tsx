@@ -9,6 +9,7 @@ import { StatusBar } from './components/StatusBar'
 import { AddSourceDialog } from './components/AddSourceDialog'
 import { RemoveSourceDialog } from './components/RemoveSourceDialog'
 import { PanelSkeleton } from './components/PanelSkeleton'
+import { PanelFx } from './lib/panelFx'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateBanner } from './components/UpdateBanner'
 import { STRIP_ORDER, BUS_ORDER } from './data/defaults'
@@ -235,7 +236,6 @@ export default function App() {
         <Toolbar />
 
         <div className="workspace">
-          {rackOpen ? <button type="button" className="rack-scrim" aria-label={t('app.closePanel')} onClick={() => useUi.getState().toggleRack()} /> : null}
           <main className="board">
             <MultiSelectBar />
 
@@ -289,44 +289,68 @@ export default function App() {
 
           </main>
 
-          {matrixOpen ? (
-            <Suspense fallback={<PanelSkeleton variant="matrix" />}>
-              <RoutingMatrix />
-            </Suspense>
-          ) : null}
+          <PanelFx open={rackOpen} variant="drawer-left" gate>
+            {(closing) =>
+              rackOpen || closing ? (
+                <Suspense fallback={<PanelSkeleton />}>
+                  <RackDock onClose={() => useUi.getState().toggleRack()} />
+                </Suspense>
+              ) : null
+            }
+          </PanelFx>
 
-          {rackOpen ? (
-            <Suspense fallback={<PanelSkeleton />}>
-              <RackDock onClose={() => useUi.getState().toggleRack()} />
-            </Suspense>
-          ) : null}
+          <PanelFx open={matrixOpen} variant="drawer-left" gate>
+            {(closing) =>
+              matrixOpen || closing ? (
+                <Suspense fallback={<PanelSkeleton variant="matrix" />}>
+                  <RoutingMatrix />
+                </Suspense>
+              ) : null
+            }
+          </PanelFx>
         </div>
 
         <StatusBar />
       </div>
 
-      {settingsOpen ? (
-        <Suspense fallback={<PanelSkeleton variant="drawer" />}>
-          <SettingsDrawer />
-        </Suspense>
-      ) : null}
+      <PanelFx open={settingsOpen} variant="drawer-right" gate>
+        {(closing) =>
+          settingsOpen || closing ? (
+            <Suspense fallback={<PanelSkeleton variant="drawer" />}>
+              <SettingsDrawer />
+            </Suspense>
+          ) : null
+        }
+      </PanelFx>
       <AddSourceDialog open={addSourceOpen} onClose={() => setAddSourceOpen(false)} />
       <RemoveSourceDialog />
-      {cableSetupOpen ? (
-        <Suspense fallback={<PanelSkeleton variant="dialog" />}>
-          <CableSetupDialog open={cableSetupOpen} onClose={() => setCableSetupOpen(false)} />
-        </Suspense>
-      ) : null}
-      {shortcutsOpen ? (
-        <Suspense fallback={<PanelSkeleton variant="drawer" />}>
-          <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-        </Suspense>
-      ) : null}
-      {guideOpen ? (
-        <Suspense fallback={<PanelSkeleton variant="drawer" />}>
-          <GuideSheet />
-        </Suspense>
-      ) : null}
+      <PanelFx open={cableSetupOpen} variant="drawer-right" gate>
+        {(closing) =>
+          cableSetupOpen || closing ? (
+            <Suspense fallback={<PanelSkeleton variant="dialog" />}>
+              <CableSetupDialog open={cableSetupOpen} onClose={() => setCableSetupOpen(false)} />
+            </Suspense>
+          ) : null
+        }
+      </PanelFx>
+      <PanelFx open={shortcutsOpen} variant="drawer-right" gate>
+        {(closing) =>
+          shortcutsOpen || closing ? (
+            <Suspense fallback={<PanelSkeleton variant="drawer" />}>
+              <ShortcutsSheet open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+            </Suspense>
+          ) : null
+        }
+      </PanelFx>
+      <PanelFx open={guideOpen} variant="drawer-right" gate>
+        {(closing) =>
+          guideOpen || closing ? (
+            <Suspense fallback={<PanelSkeleton variant="drawer" />}>
+              <GuideSheet />
+            </Suspense>
+          ) : null
+        }
+      </PanelFx>
       <TooltipLayer />
       <UpdateBanner />
 

@@ -350,3 +350,83 @@
   transition: background-color 0.3s var(--ease), color 0.3s var(--ease),
     border-color 0.3s var(--ease), fill 0.3s var(--ease), stroke 0.3s var(--ease) !important;
 }
+
+/* ------------------------------ panel sides ------------------------------- */
+
+/*
+ * Panels enter and leave from the side of their invocation button and close
+ * back the way they came. One shared keyframe driven by a per-variant
+ * --fx-from offset keeps every variant transform/opacity only (compositor
+ * friendly, no layout work) at 200-230 ms ease-out. The in-app Анимации
+ * toggle (data-motion='off') keeps every appearance instant.
+ */
+.fx-surface {
+  animation: fxSurfIn 0.22s var(--ease) both;
+  will-change: transform, opacity;
+}
+
+.fx-closing {
+  animation: fxSurfIn 0.22s var(--ease) reverse both;
+}
+
+.fx-drawer-right {
+  --fx-from: translateX(44px);
+}
+
+.fx-drawer-left {
+  --fx-from: translateX(-44px);
+}
+
+.fx-dialog {
+  --fx-from: translate(-30px, 8px) scale(0.985);
+}
+
+.fx-center {
+  --fx-from: translateY(18px) scale(0.985);
+}
+
+.fx-fade {
+  --fx-from: none;
+}
+
+@keyframes fxSurfIn {
+  from {
+    opacity: 0;
+    transform: var(--fx-from);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Backdrop veils crossfade on their own, both ways, no slide. */
+.fx-veil {
+  animation: fxVeilIn 0.18s var(--ease) both;
+}
+
+.fx-veil.fx-closing {
+  animation: fxVeilIn 0.18s var(--ease) reverse both;
+}
+
+@keyframes fxVeilIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+:root[data-motion='off'] .fx-surface,
+:root[data-motion='off'] .fx-veil {
+  animation: none !important;
+  transition: none !important;
+}
+
+:root[data-motion='off'] .fx-surface.fx-closing,
+:root[data-motion='off'] .fx-veil.fx-closing {
+  animation: none !important;
+  transition: none !important;
+  opacity: 0;
+}

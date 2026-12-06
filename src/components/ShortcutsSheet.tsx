@@ -1,5 +1,6 @@
 import { Keyboard, X } from '../ui/icons'
 import { useT, type TKey } from '../i18n'
+import { usePanelClass, usePanelClosing, useVeilClass } from '../lib/panelFx'
 
 const SHORTCUTS: { keys: string; desc: TKey }[] = [
   { keys: 'F1', desc: 'shortcuts.f1' },
@@ -21,13 +22,16 @@ interface ShortcutsSheetProps {
 
 export function ShortcutsSheet({ open, onClose }: ShortcutsSheetProps) {
   const t = useT()
-  if (!open) return null
+  const closingFx = usePanelClosing()
+  const sheetClass = usePanelClass('drawer')
+  const veilClass = useVeilClass('drawer-backdrop')
+  if (!open && !closingFx) return null
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={onClose} />
+      <div className={veilClass} onClick={onClose} />
       <div
-        className="drawer"
+        className={sheetClass}
         style={{
           width: 'min(380px, calc(100vw - 20px))',
           maxHeight: 'min(500px, calc(100vh - 40px))',
