@@ -212,23 +212,22 @@
 /* -------------------------------- meters --------------------------------- */
 
 /*
- * Classic PPM scale on the track: green at the bottom, amber through the
- * middle, red from −6 dB. The dB→position mapping is compressed
- * (`meterScale.ts`), so −6 dB sits at 80 % of the track and the red zone is
- * actually reachable instead of hiding in the last pixels. `.meter-shade` is
- * an opaque panel-coloured overlay anchored to the TOP and scaled with
- * (1 − level), so the coloured bar is revealed from the bottom edge upward
- * while the movement stays on the compositor with no steps or bands.
+ * PPM ladder. The track is a hard-stopped green → amber → red scale (−18 dB
+ * and −6 dB are the zone edges of the compressed `meterScale.ts` mapping), and
+ * `.meter-grid` draws an LED step every `--meter-step` on top of the shade, so
+ * the strip reads as distinct levels instead of one smooth gradient — both lit
+ * and silent. `.meter-shade` is an opaque panel-coloured overlay anchored to
+ * the TOP and scaled with (1 − level), so the coloured bar is revealed from the
+ * bottom edge upward while the movement stays on the compositor.
  */
 .meter,
 .section-strips .strip-meters .meter {
+  --meter-step: 10px;
   background: linear-gradient(
     0deg,
-    var(--good) 0%,
-    var(--good) 58%,
-    var(--warn) 66%,
-    var(--bad) 80%,
-    var(--bad) 100%
+    var(--good) 0 58%,
+    var(--warn) 58% 80%,
+    var(--bad) 80% 100%
   );
 }
 
@@ -241,14 +240,33 @@
   pointer-events: none;
 }
 
+/*
+ * One groove per level step: a dark cut under a faint highlight, so the same
+ * overlay stays legible over the coloured fill (dark line) and over the dark
+ * unlit part (highlight line). It is a sibling of the shade, never scaled, so
+ * the steps keep their exact spacing whatever the level is.
+ */
+.meter-grid {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    to top,
+    color-mix(in srgb, #000 62%, transparent) 0 1px,
+    color-mix(in srgb, var(--text) 8%, transparent) 1px 2px,
+    transparent 2px var(--meter-step, 10px)
+  );
+}
+
 /* Risk marks every 6 dB, over the fill, like a hardware VU scale. */
 .meter-tick {
   position: absolute;
   left: 0;
   right: 0;
   height: 1px;
-  background: color-mix(in srgb, var(--text) 45%, transparent);
-  opacity: 0.28;
+  background: color-mix(in srgb, var(--text) 70%, transparent);
+  opacity: 0.42;
   pointer-events: none;
 }
 
@@ -257,8 +275,10 @@
   box-shadow: 0 0 6px color-mix(in srgb, var(--text) 55%, transparent);
 }
 
-.bus-meter span {
-  background: linear-gradient(90deg, var(--good) 0%, var(--good) 58%, var(--warn) 66%, var(--bad) 80%, var(--bad) 100%);
+.bus-meter span,
+.section-buses .bus-meter span,
+.bus-fader-row .bus-meter span {
+  background: linear-gradient(90deg, var(--good) 0 58%, var(--warn) 58% 80%, var(--bad) 80% 100%);
   transition: transform 0.05s linear;
 }
 

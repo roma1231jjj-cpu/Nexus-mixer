@@ -15,21 +15,25 @@ function MeterTicks() {
 /**
  * Two vertical meters fed by `useMeter` refs.
  *
- * The classic green→amber→red scale lives on the track and an opaque shade
- * anchored to the top slides away as the level rises, so the bar is revealed
- * bottom-up through a compositor transform without stretching the colour
- * stops (a scaled gradient showed red at low levels).
+ * The green→amber→red zones live on the track and an opaque shade anchored to
+ * the top slides away as the level rises, so the bar is revealed bottom-up
+ * through a compositor transform without stretching the colour stops (a scaled
+ * gradient showed red at low levels). `meter-grid` draws the LED-style steps
+ * above the shade, so the ladder is visible both lit and unlit and never
+ * scales with the level.
  */
 export function StereoMeter({ meter }: { meter: MeterRefs }) {
   return (
     <div className="meter-pair" aria-hidden="true">
       <div className="meter">
         <span className="meter-shade" ref={meter.left} style={{ transform: 'scaleY(1)' }} />
+        <span className="meter-grid" />
         <span className="meter-peak" ref={meter.peakLeft} style={{ bottom: '0%' }} />
         <MeterTicks />
       </div>
       <div className="meter">
         <span className="meter-shade" ref={meter.right} style={{ transform: 'scaleY(1)' }} />
+        <span className="meter-grid" />
         <span className="meter-peak" ref={meter.peakRight} style={{ bottom: '0%' }} />
         <MeterTicks />
       </div>

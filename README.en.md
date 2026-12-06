@@ -12,7 +12,7 @@ real-time voice effects.
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.6.0 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.6.1 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -76,6 +76,18 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.6.1
+
+- **The window no longer freezes.** On machines where the WebView2 compositor
+  (D3D11 via ANGLE) spins on resizing its service D3D window, the main thread
+  burned a full core and the app stopped answering any command. WebView2 now
+  starts on the ANGLE D3D9 backend: idle CPU dropped from 5–7 s per 6 s to
+  0.7 s and IPC answers in single-digit milliseconds.
+- **Meter levels are visible.** An LED ladder with one step per level is drawn
+  over both the coloured fill and the dark part, the zones have hard edges
+  (amber from −18 dB, red from −6 dB) and the 6 dB ticks stand out more. The
+  ladder never scales with the level, so the scale reads in silence too.
 
 ## What is new in 0.6.0
 
