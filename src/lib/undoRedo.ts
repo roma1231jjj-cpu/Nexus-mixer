@@ -8,11 +8,26 @@
  */
 
 import { useCallback, useRef, useState } from 'react'
-import type { Bus, BusFx, EqBand, Strip, StripFx, VcaGroup } from '../types'
+import type {
+  AiSettings,
+  Bus,
+  BusFx,
+  EngineSettings,
+  EqBand,
+  Macro,
+  Preset,
+  RecorderSettings,
+  Strip,
+  StripFx,
+  VcaGroup,
+} from '../types'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
+import type { MixerStore } from '../store/useMixer'
 
 export interface StripSnapshot {
   name: string
+  /** Endpoint binding: undo of a removal must bring the device back. */
+  deviceId: string
   gainDb: number
   pan: number
   mute: boolean
@@ -39,6 +54,13 @@ export interface MixerSnapshotState {
   masterEqEnabled: boolean
   masterGainDb: number
   vcaGroups: VcaGroup[]
+  /** Global AI settings (audit-3 #4): an undo must restore the voice stage. */
+  ai?: AiSettings
+  /** Engine/recorder configuration (not live status). */
+  engine?: EngineSettings
+  recorder?: RecorderSettings
+  macros?: Macro[]
+  presets?: Preset[]
   /**
    * Visible-source count. An undo after `removeSource` must bring the removed
    * source back into view, not just restore its (hidden) strip config.
@@ -63,6 +85,11 @@ type MixerSource = {
   masterEqEnabled: boolean
   masterGainDb: number
   vcaGroups: VcaGroup[]
+  ai?: AiSettings
+  engine?: EngineSettings
+  recorder?: RecorderSettings
+  macros?: Macro[]
+  presets?: Preset[]
   sourceCount?: number
 }
 
@@ -73,6 +100,7 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     if (!strip) continue
     strips[id] = {
       name: strip.name,
+      deviceId: strip.deviceId,
       gainDb: strip.gainDb,
       pan: strip.pan,
       mute: strip.mute,
@@ -103,19 +131,76 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     masterEqEnabled: state.masterEqEnabled,
     masterGainDb: state.masterGainDb,
     vcaGroups: structuredClone(state.vcaGroups),
+    ...(state.ai ? { ai: structuredClone(state.ai) } : {}),
+    ...(state.engine ? { engine: structuredClone(state.engine) } : {}),
+    ...(state.recorder ? { recorder: structuredClone(state.recorder) } : {}),
+    ...(state.macros ? { macros: structuredClone(state.macros) } : {}),
+    ...(state.presets ? { presets: structuredClone(state.presets) } : {}),
     ...(typeof state.sourceCount === 'number' ? { sourceCount: state.sourceCount } : {}),
   }
 }
 
 /**
- * Fingerprint of everything undo covers. Device lists, meters and engine
- * status deliberately stay out of it: a status poll must not create a history
- * entry, and a re-plugged interface should not be undone with Ctrl+Z.
+ * Restore a snapshot through the store actions. Exported for tests and reuse
+ * by the undo hook; the store's applying-guard in the hook keeps the restore
+ * itself out of the history.
+ */
+export function applyMixerSnapshot(snapshot: MixerSnapshotState, state: MixerStore): void {
+  for (const [id, data] of Object.entries(snapshot.strips)) {
+    const stripId = id as Parameters<typeof state.setStrip>[0]
+    state.setStrip(stripId, {
+      name: data.name,
+      deviceId: data.deviceId,
+      gainDb: data.gainDb,
+      pan: data.pan,
+      mute: data.mute,
+      solo: data.solo,
+      mono: data.mono,
+      phase: data.phase,
+      voiceTiltDb: data.voiceTiltDb,
+    })
+    state.setStripFx(stripId, structuredClone(data.fx) as never)
+    for (const [busId, route] of Object.entries(data.routing)) {
+      state.setRoute(stripId, busId as Parameters<typeof state.setRoute>[1], {
+        on: route.on,
+        levelDb: route.levelDb,
+      })
+    }
+  }
+  for (const [id, data] of Object.entries(snapshot.buses)) {
+    const busId = id as Parameters<typeof state.setBus>[0]
+    state.setBus(busId, {
+      gainDb: data.gainDb,
+      mute: data.mute,
+      mono: data.mono,
+      dim: data.dim,
+    })
+    state.setBusFx(busId, structuredClone(data.fx) as never)
+  }
+  for (const band of snapshot.masterEq) {
+    state.setMasterEqBand(band.id, band)
+  }
+  state.setMasterEqEnabled(snapshot.masterEqEnabled)
+  state.setMasterGainDb(snapshot.masterGainDb)
+  state.setVcaGroups(structuredClone(snapshot.vcaGroups) as never)
+  if (snapshot.ai) state.setAi(structuredClone(snapshot.ai) as never)
+  if (snapshot.engine) state.setEngine(structuredClone(snapshot.engine) as never)
+  if (snapshot.recorder) state.setRecorder(structuredClone(snapshot.recorder) as never)
+  if (snapshot.macros) state.setMacros(structuredClone(snapshot.macros) as never)
+  if (snapshot.presets) state.setPresets(structuredClone(snapshot.presets) as never)
+  if (typeof snapshot.sourceCount === 'number') {
+    state.setSourceCount(snapshot.sourceCount)
+  }
+}
+
+/**
+ * Fingerprint of everything undo covers. Kept for callers that need a stable
+ * deep-compare (applySnapshot bookkeeping); the hot subscribe path now uses a
+ * reference comparison instead of this.
  */
 export function mixerFingerprint(state: MixerSource): string {
   return JSON.stringify(captureMixer(state))
 }
-
 export function useUndoRedo() {
   const stack = useRef<UndoRedoStore>({ past: [], future: [] })
   const [canUndo, setCanUndo] = useState(false)

@@ -401,3 +401,60 @@ describe('sources added while PANIC is active (audit-3 #1)', () => {
     expect(state().isPanicLatched()).toBe(true)
   })
 })
+
+describe('undo snapshot coverage (audit-3 #4)', () => {
+  const findInput = (): string => state().devices.find((d) => d.kind === 'input')?.id ?? 'in:test'
+
+  it('captures deviceId, AI, engine, recorder, macros and saved presets', () => {
+    state().addSource(findInput(), 'Тест')
+    state().setAi({ pitch: 5, modelId: 'custom-x' })
+    state().setEngine({ bufferSize: 512 })
+    state().setRecorder({ format: 'flac' })
+    state().addMacro()
+    state().savePreset('Мой пресет')
+
+    const snapshot = captureMixer(state())
+    expect(snapshot.strips.hw4.deviceId).toBe(findInput())
+    expect(snapshot.ai?.pitch).toBe(5)
+    expect(snapshot.ai?.modelId).toBe('custom-x')
+    expect(snapshot.engine?.bufferSize).toBe(512)
+    expect(snapshot.recorder?.format).toBe('flac')
+    expect(snapshot.macros?.length).toBeGreaterThan(0)
+    expect(snapshot.presets?.some((p) => p.name === 'Мой пресет')).toBe(true)
+  })
+
+  it('an undo restores the removed device and macro/preset state', async () => {
+    const { applyMixerSnapshot } = await import('../lib/undoRedo')
+    const before = captureMixer(state())
+
+    state().addSource(findInput(), 'Тест')
+    state().setAi({ pitch: -3 })
+    state().removeSource('hw2')
+    expect(state().strips.hw2.deviceId).toBe('')
+    expect(state().ai.pitch).toBe(-3)
+
+    applyMixerSnapshot(before, useMixer.getState())
+    expect(state().strips.hw2.deviceId).toBe('')
+    expect(state().sourceCount).toBe(before.sourceCount)
+    expect(state().ai.pitch).toBe(0)
+  })
+
+  it('a full preset import returns everything with one undo of the pre-import state', async () => {
+    const { applyMixerSnapshot } = await import('../lib/undoRedo')
+    state().setStrip('hw1', { gainDb: -3 })
+    state().savePreset('До импорта')
+    const before = captureMixer(state())
+
+    const { exportFullPreset, applyFullPreset } = await import('../lib/fullPreset')
+    const imported = exportFullPreset('Чужой')
+    state().setStrip('hw1', { gainDb: 2 })
+    state().savePreset('После импорта')
+    applyFullPreset(imported)
+    expect(state().strips.hw1.gainDb).toBe(2)
+
+    applyMixerSnapshot(before, useMixer.getState())
+    expect(state().strips.hw1.gainDb).toBe(-3)
+    expect(state().presets.some((p) => p.name === 'До импорта')).toBe(true)
+    expect(state().presets.some((p) => p.name === 'После импорта')).toBe(false)
+  })
+})

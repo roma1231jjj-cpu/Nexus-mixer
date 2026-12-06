@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useMixer } from '../store/useMixer'
 import {
+  applyMixerSnapshot,
   captureMixer,
   mixerFingerprint,
   useUndoRedo,
@@ -11,6 +12,34 @@ const isTyping = (target: EventTarget | null): boolean => {
   if (!(target instanceof HTMLElement)) return false
   const tag = target.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+}
+
+/**
+ * Store slices the undo history covers. Every action replaces these immutably,
+ * so a reference comparison is enough to spot a real change — no JSON
+ * fingerprint or deep clone per state update (audit-3, optimization). Status,
+ * meters and telemetry live in other slices and never enter the history.
+ */
+const TRACKED_KEYS = [
+  'strips',
+  'buses',
+  'masterEq',
+  'masterEqEnabled',
+  'masterGainDb',
+  'vcaGroups',
+  'ai',
+  'engine',
+  'recorder',
+  'macros',
+  'presets',
+  'sourceCount',
+] as const
+
+function trackedRefsChanged(next: unknown, previous: unknown): boolean {
+  for (const key of TRACKED_KEYS) {
+    if ((next as Record<string, unknown>)[key] !== (previous as Record<string, unknown>)[key]) return true
+  }
+  return false
 }
 
 /**
@@ -27,7 +56,6 @@ export function useUndoRedoIntegration() {
   const pendingRef = useRef<MixerSnapshotState | null>(null)
   const applyingRef = useRef(false)
   const fingerprintRef = useRef<string>('')
-
   useEffect(() => {
     const state = useMixer.getState()
     fingerprintRef.current = mixerFingerprint(state)
@@ -45,15 +73,16 @@ export function useUndoRedoIntegration() {
 
     const unsubscribe = useMixer.subscribe((next, previous) => {
       if (applyingRef.current) return
-      const fingerprint = mixerFingerprint(next)
-      if (fingerprint === fingerprintRef.current) return
+      // Cheap reference comparison first: telemetry and status updates recreate
+      // their own slices only, so they cost one loop here instead of a
+      // structuredClone + JSON.stringify of the whole mixer.
+      if (!trackedRefsChanged(next, previous)) return
       // Remember only the state before the first change of this burst.
       // Zustand gives us the previous state; reading the store here would
       // already contain the change and make the first Ctrl+Z a no-op.
       if (!pendingRef.current) {
         pendingRef.current = captureMixer(previous)
       }
-      fingerprintRef.current = fingerprint
       if (timerRef.current) window.clearTimeout(timerRef.current)
       timerRef.current = window.setTimeout(() => {
         if (pendingRef.current) capture(pendingRef.current)
@@ -72,48 +101,9 @@ export function useUndoRedoIntegration() {
   const currentSnapshot = useCallback((): MixerSnapshotState => captureMixer(useMixer.getState()), [])
 
   const applySnapshot = useCallback((snapshot: MixerSnapshotState) => {
-    const state = useMixer.getState()
     applyingRef.current = true
     try {
-      for (const [id, data] of Object.entries(snapshot.strips)) {
-        const stripId = id as Parameters<typeof state.setStrip>[0]
-        state.setStrip(stripId, {
-          name: data.name,
-          gainDb: data.gainDb,
-          pan: data.pan,
-          mute: data.mute,
-          solo: data.solo,
-          mono: data.mono,
-          phase: data.phase,
-          voiceTiltDb: data.voiceTiltDb,
-        })
-        state.setStripFx(stripId, structuredClone(data.fx))
-        for (const [busId, route] of Object.entries(data.routing)) {
-          state.setRoute(stripId, busId as Parameters<typeof state.setRoute>[1], {
-            on: route.on,
-            levelDb: route.levelDb,
-          })
-        }
-      }
-      for (const [id, data] of Object.entries(snapshot.buses)) {
-        const busId = id as Parameters<typeof state.setBus>[0]
-        state.setBus(busId, {
-          gainDb: data.gainDb,
-          mute: data.mute,
-          mono: data.mono,
-          dim: data.dim,
-        })
-        state.setBusFx(busId, structuredClone(data.fx))
-      }
-      for (const band of snapshot.masterEq) {
-        state.setMasterEqBand(band.id, band)
-      }
-      state.setMasterEqEnabled(snapshot.masterEqEnabled)
-      state.setMasterGainDb(snapshot.masterGainDb)
-      state.setVcaGroups(structuredClone(snapshot.vcaGroups))
-      if (typeof snapshot.sourceCount === 'number') {
-        state.setSourceCount(snapshot.sourceCount)
-      }
+      applyMixerSnapshot(snapshot, useMixer.getState())
     } finally {
       fingerprintRef.current = mixerFingerprint(useMixer.getState())
       applyingRef.current = false
