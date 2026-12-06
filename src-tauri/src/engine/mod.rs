@@ -22,4 +22,5 @@ pub mod model;
 pub mod pads;
 pub mod recorder;
 pub mod runtime;
+pub mod shelf;
 pub mod state;

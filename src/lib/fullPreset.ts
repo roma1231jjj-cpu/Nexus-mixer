@@ -20,10 +20,12 @@ export interface FullPresetFile {
   version: 1
   name: string
   savedAt: string
+  /** Short human note shown on the preset shelf (optional, ignored on apply). */
+  note?: string
   state: Record<string, unknown>
 }
 
-export function exportFullPreset(name: string): FullPresetFile {
+export function exportFullPreset(name: string, note?: string): FullPresetFile {
   const s = useMixer.getState()
   return {
     app: 'nexus-mixer',
@@ -31,6 +33,7 @@ export function exportFullPreset(name: string): FullPresetFile {
     version: 1,
     name,
     savedAt: new Date().toISOString(),
+    ...(note ? { note } : {}),
     state: {
       strips: s.strips,
       sourceCount: s.sourceCount,
@@ -424,6 +427,7 @@ export function validateFullPreset(value: unknown): FullPresetFile {
     version: 1,
     name: str(file.name, 'name'),
     savedAt: str(file.savedAt, 'savedAt'),
+    ...(file.note === undefined ? {} : { note: str(file.note, 'note') }),
     state: {
       strips,
       sourceCount,

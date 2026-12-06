@@ -591,6 +591,42 @@ fn ai_stop_sidecar() -> String {
     stop_sidecar_process()
 }
 
+/// Preset shelf folder (Documents/Nexus-Mixer/Presets).
+#[tauri::command]
+fn shelf_dir() -> String {
+    engine::shelf::presets_dir().display().to_string()
+}
+
+/// List the preset shelf entries.
+#[tauri::command]
+fn shelf_list() -> Vec<engine::shelf::ShelfEntry> {
+    engine::shelf::list(&engine::shelf::presets_dir())
+}
+
+/// Save the current mix under a display name; returns the file stem.
+#[tauri::command]
+fn shelf_save(name: String, payload: String) -> Result<String, String> {
+    engine::shelf::save(&engine::shelf::presets_dir(), &name, &payload)
+}
+
+/// Raw full-preset JSON of one shelf entry (the UI validates before applying).
+#[tauri::command]
+fn shelf_load(stem: String) -> Result<String, String> {
+    engine::shelf::load(&engine::shelf::presets_dir(), &stem)
+}
+
+/// Rename a shelf entry (display name + file).
+#[tauri::command]
+fn shelf_rename(from: String, to: String) -> Result<(), String> {
+    engine::shelf::rename(&engine::shelf::presets_dir(), &from, &to)
+}
+
+/// Delete a shelf entry.
+#[tauri::command]
+fn shelf_delete(stem: String) -> Result<(), String> {
+    engine::shelf::delete(&engine::shelf::presets_dir(), &stem)
+}
+
 #[cfg(test)]
 mod pad_wire_tests {
     use super::decode_base64;
@@ -701,6 +737,12 @@ pub fn run() {
             pad_levels,
             pad_loaded,
             pad_active,
+            shelf_dir,
+            shelf_list,
+            shelf_save,
+            shelf_load,
+            shelf_rename,
+            shelf_delete,
         ])
         .setup(|app| {
             let state = app.state::<Arc<EngineState>>();

@@ -13,6 +13,7 @@ import { RichText } from './RichText'
 import { useT, useLang, useLocale } from '../i18n'
 import { useAppVersion } from '../lib/useAppVersion'
 import { applyFullPreset, exportFullPreset, validateFullPreset } from '../lib/fullPreset'
+import { PresetShelf } from './PresetShelf'
 import { usePanelClass, usePanelClosing, useVeilClass } from '../lib/panelFx'
 
 export function SettingsDrawer() {
@@ -440,6 +441,8 @@ export function SettingsDrawer() {
             </span>
             <UpdateSettings />
           </section>
+
+          <PresetShelf />
 
           <section className="settings-group">
             <span className="section-label">
