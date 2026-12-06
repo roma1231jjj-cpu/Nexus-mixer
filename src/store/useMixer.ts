@@ -86,6 +86,8 @@ interface MixerActions {
   removeSource: (id: StripId) => void
   /** Undo support: restore the visible-source count after an undo of a removal. */
   setSourceCount: (count: number) => void
+  /** Atomic bulk apply for full-preset import: one set(), one history entry. */
+  applyMixerPatch: (patch: Record<string, unknown>) => void
   /** True while PANIC owns every mute (a scene must break this latch). */
   isPanicLatched: () => boolean
   /** Drop the PANIC latch WITHOUT restoring the pre-panic mutes (a scene brings its own). */
@@ -975,6 +977,16 @@ export const useMixer = create<MixerStore>()(
 
       setSourceCount: (count) =>
         set({ sourceCount: Math.max(1, Math.min(count, STRIP_ORDER.length)) }),
+
+      applyMixerPatch: (patch) =>
+        set((state) => {
+          const strips = (patch.strips as Record<StripId, Strip> | undefined) ?? state.strips
+          return {
+            ...patch,
+            ...withSoloFlag(strips),
+            vacantSlots: Array.isArray(patch.vacantSlots) ? patch.vacantSlots : state.vacantSlots,
+          } as never
+        }),
 
       isPanicLatched: () => panicSnapshot !== null,
 
