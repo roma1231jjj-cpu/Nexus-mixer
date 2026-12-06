@@ -206,7 +206,24 @@ class ModelLibrary:
             report(f"base/{label}", 1, 1)
 
 
+_sample_rate_cache: dict[tuple[str, int, float], int | None] = {}
+
+
 def _onnx_sample_rate(path: Path) -> int | None:
+    """Read `sample_rate` from model metadata.
+
+    Cached by path + size + mtime: opening an InferenceSession per file on
+    every `list_models` call is expensive for large libraries (audit-3,
+    optimization).
+    """
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    key = (str(path), stat.st_size, stat.st_mtime)
+    if key in _sample_rate_cache:
+        return _sample_rate_cache[key]
+    value: int | None = None
     try:
         import onnxruntime as ort
 
@@ -214,9 +231,11 @@ def _onnx_sample_rate(path: Path) -> int | None:
             str(path), sess_options=_cpu_options(), providers=["CPUExecutionProvider"]
         ).get_modelmeta()
         raw = (meta.custom_metadata_map or {}).get("sample_rate", "")
-        return int(raw) if raw.isdigit() else None
+        value = int(raw) if raw.isdigit() else None
     except Exception:
-        return None
+        value = None
+    _sample_rate_cache[key] = value
+    return value
 
 
 def _cpu_options():
@@ -266,6 +285,7 @@ class RvcStreamConverter:
         self.model_rate = 40_000
         self.speaker_id = 0
         self.f0_up_key = 0
+        self.formant = 0.0
         self.index_rate = 0.0
         self.index_centroids: np.ndarray | None = None
 
@@ -323,18 +343,19 @@ class RvcStreamConverter:
 
     def _load_index(self, model_path: Path) -> np.ndarray | None:
         candidates = sorted(model_path.parent.glob(f"{model_path.stem}*.index"))
-        if not candidates:
-            return None
-        try:
-            import faiss  # type: ignore
+        if candidates:
+            try:
+                import faiss  # type: ignore
 
-            index = faiss.read_index(str(candidates[0]))
-            centroids = index.reconstruct_n(0, index.ntotal) if index.ntotal else None
-            if centroids is not None:
-                return centroids.astype(np.float32)
-        except Exception:
-            pass
+                index = faiss.read_index(str(candidates[0]))
+                centroids = index.reconstruct_n(0, index.ntotal) if index.ntotal else None
+                if centroids is not None:
+                    return centroids.astype(np.float32)
+            except Exception:
+                pass
         # .npy fallback (plain centroid matrix exported by third-party tools).
+        # A model with only voice.npy next to it must still load (audit-3 #10):
+        # the old code returned None as soon as no .index existed.
         npy = model_path.parent / f"{model_path.stem}.npy"
         if npy.exists():
             try:
@@ -359,6 +380,9 @@ class RvcStreamConverter:
         speaker = params.get("speaker_id")
         if isinstance(speaker, (int, float)):
             self.speaker_id = int(speaker)
+        formant = params.get("formant")
+        if isinstance(formant, (int, float)):
+            self.formant = float(np.clip(formant, -12.0, 12.0))
         rate = params.get("sample_rate")
         if isinstance(rate, (int, float)) and int(rate) > 0 and int(rate) != self.engine_rate:
             self.engine_rate = int(rate)
@@ -372,6 +396,8 @@ class RvcStreamConverter:
             "modelRate": self.model_rate,
             "engineRate": self.engine_rate,
             "pitch": self.f0_up_key,
+            "formant": self.formant,
+            "speakerId": self.speaker_id,
             "indexRate": self.index_rate,
             "inferenceMs": round(self._inference_ms, 1),
             "rtf": self.rtf(),
@@ -428,13 +454,7 @@ class RvcStreamConverter:
             )
         window = np.concatenate([window, fresh16])
 
-        features = self._features(window)
-        f0 = self._f0(window, features.shape[0])
-        f0_coarse = type(self._adapter)._f0_to_coarse(f0)
-        if self.index_centroids is not None and self.index_rate > 0:
-            features = self._retrieve(features, self.index_centroids, self.index_rate)
-
-        wav_model = self._synthesize(features, f0, f0_coarse)
+        wav_model = self.synthesize_window(window)
         out_engine = resample_poly_np(np.asarray(wav_model, dtype=np.float32), self.model_rate, self.engine_rate)
 
         # The head of the window was context (already delivered in previous
@@ -467,7 +487,53 @@ class RvcStreamConverter:
 
     def _synthesize(self, features: np.ndarray, f0: np.ndarray, f0_coarse: np.ndarray) -> np.ndarray:
         assert self._adapter is not None
-        return np.asarray(self._adapter._synthesize(features, f0, f0_coarse), dtype=np.float32)
+        synthesize = self._adapter._synthesize
+        if self._synth_accepts_speaker is None:
+            try:
+                import inspect
+
+                parameters = inspect.signature(synthesize).parameters
+                self._synth_accepts_speaker = any(
+                    name in parameters for name in ("speaker_id", "speaker", "spk_id")
+                )
+            except Exception:
+                self._synth_accepts_speaker = False
+        if self._synth_accepts_speaker:
+            try:
+                return np.asarray(
+                    synthesize(features, f0, f0_coarse, speaker_id=self.speaker_id), dtype=np.float32
+                )
+            except TypeError:
+                self._synth_accepts_speaker = False
+        return np.asarray(synthesize(features, f0, f0_coarse), dtype=np.float32)
+
+    _synth_accepts_speaker: bool | None = None
+
+    def synthesize_window(self, window16: np.ndarray) -> np.ndarray:
+        """Features → f0 → retrieval → synthesis for one 16 kHz window.
+
+        Applies the configured pitch (f0_up_key, transpose of the extracted
+        f0) and formant (timbre shift via speed change of the feature input,
+        stretched back after synthesis). Shared by the realtime `_convert`
+        and the offline `convert_file`, so both paths hear the same presets.
+        """
+        ratio = 2.0 ** (self.formant / 12.0) if self.formant else 1.0
+        work = window16
+        if ratio != 1.0:
+            work = resample_poly_np(window16, 16_000, max(1, int(round(16_000 / ratio))))
+        features = self._features(work)
+        f0 = self._f0(work, features.shape[0])
+        if self.f0_up_key:
+            f0 = f0 * (2.0 ** (self.f0_up_key / 12.0))
+        f0_coarse = type(self._adapter)._f0_to_coarse(f0)
+        if self.index_centroids is not None and self.index_rate > 0:
+            features = self._retrieve(features, self.index_centroids, self.index_rate)
+        wav_model = self._synthesize(features, f0, f0_coarse)
+        if ratio != 1.0:
+            wav_model = resample_poly_np(
+                wav_model, max(1, int(round(self.model_rate / ratio))), self.model_rate
+            )
+        return wav_model
 
     @staticmethod
     def _retrieve(features: np.ndarray, centroids: np.ndarray, rate: float) -> np.ndarray:
@@ -496,18 +562,67 @@ def _fit_length(x: np.ndarray, length: int) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 
+def _blend_segments(
+    segments: list[np.ndarray],
+    out_starts: list[int],
+    total: int,
+    overlap_frames: int,
+) -> np.ndarray:
+    """Weighted-window blending: overlap windows are crossfaded linearly and
+    normalized by the summed weight, so no window is written over another and
+    every active frame is the weighted mean of the segments covering it."""
+    output = np.zeros(total, dtype=np.float32)
+    weight = np.zeros(total, dtype=np.float32)
+    fadein = np.linspace(0.0, 1.0, max(2, overlap_frames), dtype=np.float32)
+    fadeout = np.linspace(1.0, 0.0, max(2, overlap_frames), dtype=np.float32)
+    fadein[0] = 0.0
+    fadeout[-1] = 0.0
+    last_index = len(segments) - 1
+    for index, (segment, out_start) in enumerate(zip(segments, out_starts)):
+        end = min(out_start + segment.size, total)
+        if end <= out_start:
+            continue
+        w = np.ones(end - out_start, dtype=np.float32)
+        if index > 0:
+            fade = min(max(2, overlap_frames), w.size)
+            w[:fade] *= fadein[:fade]
+        if index < last_index:
+            fade = min(max(2, overlap_frames), w.size)
+            w[-fade:] *= fadeout[-fade:]
+        output[out_start:end] += segment[: end - out_start] * w
+        weight[out_start:end] += w
+    active = weight > 1e-6
+    result = np.zeros(total, dtype=np.float32)
+    result[active] = output[active] / weight[active]
+    return result
+
+
 def convert_file(
     converter: RvcStreamConverter,
     input_path: str,
     output_path: str,
     progress: Callable[[str, int, int], None] | None = None,
 ) -> dict:
-    """Convert a complete audio file. Returns a summary dict for the JSON reply."""
+    """Convert a complete audio file. Returns a summary dict for the JSON reply.
+
+    Audit-3 #9 fixes applied here:
+    - the output length is derived from the SOURCE duration and rate, not from
+      a buffer sized by input frames, so a 10 s file stays 10 s at any rate;
+    - short segments are converted too (padded, then trimmed) instead of
+      being silently dropped;
+    - overlap windows are blended with a linear crossfade instead of being
+      written over each other.
+    """
     import soundfile as sf
 
     converter.ensure_runtime()
     data, source_rate = sf.read(input_path, dtype="float32", always_2d=True)
     mono = data.mean(axis=1).astype(np.float32)
+    if mono.size == 0:
+        raise RuntimeError("входной файл пуст")
+
+    model_rate = int(converter.model_rate)
+    out_total = max(1, int(round(mono.size * model_rate / source_rate)))
 
     window_s = 1.0
     overlap_s = 0.25
@@ -515,54 +630,62 @@ def convert_file(
     hop = window - int(overlap_s * source_rate)
     if mono.size <= window:
         windows = [mono]
-        hops = [0]
+        starts = [0]
     else:
         windows = []
-        hops = []
+        starts = []
         start = 0
         while start < mono.size:
             windows.append(mono[start : start + window])
-            hops.append(start)
+            starts.append(start)
             if start + window >= mono.size:
                 break
             start += hop
 
-    output = np.zeros(mono.size + int(window_s * converter.model_rate * 2), dtype=np.float32)
-    written = 0
+    overlap_frames = max(1, int(round(overlap_s * model_rate)))
     report = progress or (lambda *_: None)
-    for index, (piece, start) in enumerate(zip(windows, hops)):
+    segments: list[np.ndarray] = []
+    out_starts: list[int] = []
+    for index, (piece, start) in enumerate(zip(windows, starts)):
         report("convert", index, len(windows))
-        if piece.size < int(0.2 * source_rate):
-            continue
         piece16 = resample_poly_np(piece, source_rate, 16_000)
-        features = converter._features(piece16)
-        f0 = converter._f0(piece16, features.shape[0])
-        f0_coarse = type(converter._adapter)._f0_to_coarse(f0)
-        if converter.index_centroids is not None and converter.index_rate > 0:
-            features = RvcStreamConverter._retrieve(features, converter.index_centroids, converter.index_rate)
-        wav_model = converter._synthesize(features, f0, f0_coarse)
-        out_start = int(start / source_rate * converter.model_rate)
-        out_len = int(round(piece16.size * converter.model_rate / 16_000))
-        segment = np.asarray(wav_model, dtype=np.float32)
-        segment = _fit_length(segment, out_len)
-        end = min(out_start + out_len, output.size)
-        if end > out_start:
-            output[out_start:end] = segment[: end - out_start]
-            written = max(written, end)
+        # Very short tails still convert: pad the minimum the feature/pitch
+        # estimators need, then trim the extra frames from the result.
+        min_frames = 64
+        pad = 0
+        if piece16.size < min_frames:
+            pad = min_frames - piece16.size
+            piece16 = np.pad(piece16, (0, pad))
+        wav_model = np.asarray(converter.synthesize_window(piece16), dtype=np.float32)
+        if pad:
+            wav_model = wav_model[: max(1, wav_model.size - int(round(pad * model_rate / 16_000)))]
 
-    result = output[:written]
+        seg_len = max(1, int(round(piece.size * model_rate / source_rate)))
+        if wav_model.size >= seg_len:
+            segment = wav_model[:seg_len]
+        else:
+            segment = np.pad(wav_model, (0, seg_len - wav_model.size))
+        out_start = int(round(start * model_rate / source_rate))
+        end = min(out_start + seg_len, out_total)
+        if end <= out_start:
+            continue
+        segments.append(segment[: end - out_start])
+        out_starts.append(out_start)
+
+    result = _blend_segments(segments, out_starts, out_total, overlap_frames)
+
     in_rms = rms(mono)
     out_rms = rms(result)
     if in_rms > 1e-5 and out_rms > 1e-5:
         result = result * float(np.clip(in_rms / out_rms, 0.4, 2.5))
     result = np.clip(result, -1.0, 1.0)
 
-    sf.write(output_path, result, converter.model_rate, subtype="PCM_16")
+    sf.write(output_path, result, model_rate, subtype="PCM_16")
     return {
         "output": str(Path(output_path).resolve()),
-        "sampleRate": converter.model_rate,
+        "sampleRate": model_rate,
         "frames": int(result.size),
-        "seconds": round(result.size / converter.model_rate, 2),
+        "seconds": round(result.size / model_rate, 2),
     }
 
 

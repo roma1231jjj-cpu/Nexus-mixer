@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import concurrent.futures
 import json
 import math
 import os
@@ -156,6 +157,10 @@ class Session:
     def __init__(self, converter: Converter, verbose: bool) -> None:
         self.converter = converter
         self.verbose = verbose
+        # One dedicated worker for inference: heavy RVC processing must not
+        # block the asyncio event loop (other control connections would stall),
+        # while a single thread keeps audio frames strictly in order.
+        self._audio_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="nexus-audio")
 
     def log(self, message: str) -> None:
         if self.verbose:
@@ -254,6 +259,15 @@ class Session:
             )
             raise ProtocolError(f"unsupported channels: {channels}")
 
+        # The converter must learn the negotiated engine rate, otherwise it
+        # keeps resampling as if everything arrived at its startup default
+        # (audit-3 #8).
+        if hasattr(self.converter, "configure"):
+            try:
+                await asyncio.to_thread(self.converter.configure, {"sample_rate": sample_rate})
+            except Exception as error:  # noqa: BLE001 - report, keep serving dry
+                self.log(f"sample-rate configure failed: {error!r}")
+
         await write_json(
             writer,
             {
@@ -295,7 +309,13 @@ class Session:
         count = (len(payload) - 4) // 4
         samples = struct.unpack_from(f"<{count}f", payload, 4) if count else ()
 
-        processed = self.converter.process(samples)
+        # Inference runs on the ordered worker thread: the event loop stays
+        # responsive for control messages, frame order is preserved because
+        # the pool has exactly one worker.
+        processed = await asyncio.wait_for(
+            asyncio.get_running_loop().run_in_executor(self._audio_pool, self.converter.process, samples),
+            timeout=30.0,
+        )
         if len(processed) != count:
             raise ProtocolError(
                 f"converter returned {len(processed)} samples, expected {count}"

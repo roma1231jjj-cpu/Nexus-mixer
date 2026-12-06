@@ -92,6 +92,51 @@ async def transport_test() -> None:
         await server.wait_closed()
 
 
+class RateLearningConverter(sidecar.PassthroughConverter):
+    """Fake backend that records the engine rate negotiated in the handshake."""
+
+    def __init__(self, startup_rate: int) -> None:
+        super().__init__()
+        self.engine_rate = startup_rate
+        self.configured: list[dict] = []
+
+    def configure(self, params: dict) -> dict:
+        self.configured.append(dict(params))
+        if isinstance(params.get("sample_rate"), int):
+            self.engine_rate = params["sample_rate"]
+        return {"engineRate": self.engine_rate}
+
+
+async def handshake_learns_rate_test() -> None:
+    converter = RateLearningConverter(48_000)
+    server, port = await start_session(converter)
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        hello = {
+            "type": "hello",
+            "protocol": sidecar.PROTOCOL_VERSION,
+            "client": "self-test",
+            "sample_rate": 44_100,
+            "chunk_frames": 1_920,
+            "channels": 1,
+        }
+        await sidecar.write_json(writer, hello)
+        kind, payload = await sidecar.read_frame(reader)
+        assert kind == sidecar.KIND_JSON
+        ready = json.loads(payload)
+        assert ready["type"] == "ready" and ready["sample_rate"] == 44_100, ready
+        # The converter must have been told the negotiated rate (audit-3 #8):
+        # otherwise it keeps resampling 44.1 kHz PCM as if it were 48 kHz.
+        assert converter.engine_rate == 44_100, converter.engine_rate
+        assert any(c.get("sample_rate") == 44_100 for c in converter.configured), converter.configured
+        print("sidecar handshake rate test: OK")
+    finally:
+        writer.close()
+        await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+
+
 async def onnx_test() -> None:
     ok, reason = rvc_stream.RvcStreamConverter.available()
     if not ok:
@@ -134,6 +179,7 @@ async def onnx_test() -> None:
 
 async def main() -> int:
     await transport_test()
+    await handshake_learns_rate_test()
     if "--with-onnx" in sys.argv:
         await onnx_test()
     print("sidecar self-test: OK")
