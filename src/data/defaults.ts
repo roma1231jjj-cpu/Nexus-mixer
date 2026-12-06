@@ -686,4 +686,5 @@ export const makeInitialState = (): Omit<MixerState, 'theme'> & { theme: Theme }
   soloActive: false,
   cueActive: false,
   multiSelectedStripIds: [] as StripId[],
+  vacantSlots: [] as StripId[],
 })

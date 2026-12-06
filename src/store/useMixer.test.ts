@@ -215,24 +215,34 @@ describe('removeSource', () => {
     return device?.id ?? 'in:test'
   }
 
-  it('shifts the following sources left and vacates the last slot', () => {
+  it('removes a source without shifting identities: the slot stays blank', () => {
     const added = state().addSource(findDevice(), 'Гитара')
     expect(added).not.toBeNull()
     const addedId: StripId = added!
     expect(state().sourceCount).toBe(6)
     expect(state().strips[addedId].name).toBe('Гитара')
 
-    const order: StripId[] = ['hw1', 'hw2', 'hw3', 'vaio', 'aux', 'hw4', 'hw5', 'hw6']
-
     state().removeSource('hw3')
     expect(state().sourceCount).toBe(5)
-    // The slot after the removed one inherited the neighbour's config (in
-    // STRIP_ORDER the next slot after hw3 is vaio)...
-    expect(state().strips.hw3.name).toBe('Система')
-    // ...and the removed source's own slot is blank again.
-    const vacated = order[state().sourceCount]
-    expect(state().strips[vacated].deviceId).toBe('')
-    expect(state().strips[vacated].name).not.toBe('Гитара')
+    // No shift: hw3 itself became the blank hole...
+    expect(state().strips.hw3.name).not.toBe('Система')
+    expect(state().strips.hw3.deviceId).toBe('')
+    // ...and every other source kept its slot, identity and routing.
+    expect(state().strips.vaio.name).toBe('Система')
+    expect(state().strips[addedId].name).toBe('Гитара')
+    expect(state().strips.hw2.routing.A1.on).toBe(true)
+    // The hole is tracked so the next addSource refills it first.
+    expect(state().vacantSlots).toContain('hw3')
+  })
+
+  it('refills a vacated slot on the next addSource, keeping the rest in place', () => {
+    state().removeSource('hw3')
+    expect(state().strips.hw3.deviceId).toBe('')
+    const refilled = state().addSource(findDevice(), 'Синтезатор')
+    expect(refilled).toBe('hw3')
+    expect(state().strips.hw3.name).toBe('Синтезатор')
+    expect(state().vacantSlots).not.toContain('hw3')
+    expect(state().strips.vaio.name).toBe('Система')
   })
 
   it('releases the removed device instead of leaving it assigned', () => {
@@ -242,8 +252,10 @@ describe('removeSource', () => {
     expect(state().strips[added!].deviceId).toBe(device)
 
     state().removeSource(added!)
-    // The config shifted left, but the removed slot itself is blank…
+    // The removed slot itself is blank again…
     expect(state().strips[added!].deviceId).toBe('')
+    // …and the device is not silently bound to another slot.
+    expect(Object.values(state().strips).filter((s) => s.deviceId === device)).toHaveLength(0)
   })
 
   it('keeps hw1 and refuses to remove the last source', () => {

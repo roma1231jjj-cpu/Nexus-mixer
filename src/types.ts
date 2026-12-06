@@ -399,6 +399,12 @@ export interface MixerState {
   /** True when any strip has cue enabled. */
   cueActive: boolean
   multiSelectedStripIds: StripId[]
+  /**
+   * Source slots vacated by removeSource, in STRIP_ORDER order. Identities
+   * never shift: a removed slot stays blank (and visible) until addSource
+   * refills it, so routes, VCA groups and macro targets keep their strip ids.
+   */
+  vacantSlots: StripId[]
 }
 
 /* ─────────────── AI voice library (RVC, D08-13) ─────────────── */

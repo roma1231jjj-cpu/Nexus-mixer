@@ -20,7 +20,7 @@ import type {
   Theme,
   VcaGroup,
 } from '../types'
-import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, defaultRouting, makeBuses, makeEmptyStrip, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
+import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, makeBuses, makeEmptyStrip, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
 
 interface MixerActions {
   setTheme: (theme: Theme) => void
@@ -72,13 +72,16 @@ interface MixerActions {
   /** Release every currently held momentary macro (panel unmount, etc.). */
   releaseAllMacros: () => void
 
-  /** Reveal the next empty source slot and assign an input device. */
+  /** Reveal the next empty source slot and assign an input device. Fills a
+   * slot vacated by removeSource first, then appends a fresh one. */
   addSource: (deviceId: string, name?: string) => StripId | null
   /**
-   * Remove a source: everything to its right shifts one slot left, the last
-   * slot returns to a blank strip, and engine-facing state (device, routing,
-   * VCA membership) is released. `hw1` is the anchored primary input and the
-   * only source that cannot be removed.
+   * Remove a source WITHOUT shifting identities: the removed slot becomes a
+   * blank strip and stays visible as a hole, every other source keeps its slot
+   * id, so its routing, VCA membership and macro targets stay valid. Engine-
+   * facing state (device, routing, VCA membership) is released on the removed
+   * slot. `hw1` is the anchored primary input and the only source that cannot
+   * be removed.
    */
   removeSource: (id: StripId) => void
   /** Undo support: restore the visible-source count after an undo of a removal. */
@@ -501,7 +504,12 @@ export const useMixer = create<MixerStore>()(
       addSource: (deviceId, name) => {
         const state = get()
         if (state.sourceCount >= STRIP_ORDER.length) return null
-        const id = STRIP_ORDER[state.sourceCount]
+        // Prefer a hole left by removeSource: refilling keeps the console
+        // compact instead of appending past a visible blank slot.
+        const vacant = [...state.vacantSlots]
+          .sort((a, b) => STRIP_ORDER.indexOf(a) - STRIP_ORDER.indexOf(b))
+          .find((id) => state.sourceCount > STRIP_ORDER.indexOf(id) || STRIP_ORDER.indexOf(id) === state.sourceCount)
+        const id = vacant ?? STRIP_ORDER[state.sourceCount]
         const strip = state.strips[id]
         // A source added while PANIC owns the mutes stays muted: a fresh
         // channel must never open a hot microphone through the panic latch.
@@ -530,6 +538,7 @@ export const useMixer = create<MixerStore>()(
         set({
           strips: { ...state.strips, [id]: next },
           sourceCount: state.sourceCount + 1,
+          vacantSlots: state.vacantSlots.filter((slot) => slot !== id),
           selectedStripId: id,
           selectionKind: 'strip',
         })
@@ -543,26 +552,25 @@ export const useMixer = create<MixerStore>()(
         if (count <= 1 || idx < 0 || idx >= count || id === 'hw1') return
 
         const strips = { ...state.strips }
-        // Shift every source to the right of the removed one one slot left, so
-        // the visible order is stable and the count simply shrinks.
-        for (let i = idx; i < count - 1; i += 1) {
-          const target = STRIP_ORDER[i]
-          const next = strips[STRIP_ORDER[i + 1]]
-          // Routing anchors its presets to the slot id (hw1 → A1), so a moved
-          // strip gets the fresh default routes for its new slot instead of
-          // silently pointing another source at the same endpoints.
-          strips[target] = { ...next, id: target, routing: defaultRouting(target) }
-        }
-        const vacated = STRIP_ORDER[count - 1]
-        // The blank slot inherits the active PANIC too: re-filling it later
-        // must not resurrect an unmuted channel while the latch is still on.
-        strips[vacated] = { ...makeEmptyStrip(vacated), ...(panicMuteActive() ? { mute: true } : {}) }
+        // No identity shift: the removed slot becomes a blank strip and every
+        // other source keeps its slot id. Shifting used to replace a moved
+        // strip's routing with fresh defaults and leave VCA groups/macros
+        // pointing at content that had moved away — silent data loss.
+        strips[id] = { ...makeEmptyStrip(id), ...(panicMuteActive() ? { mute: true } : {}) }
+
+        const nextSelected =
+          state.selectedStripId === id
+            ? ([...STRIP_ORDER.slice(0, count - 1)]
+                .reverse()
+                .find((sid) => sid !== id && strips[sid].deviceId) ?? STRIP_ORDER[Math.max(0, idx - 1)])
+            : state.selectedStripId
 
         set({
           strips,
           sourceCount: count - 1,
+          vacantSlots: [...state.vacantSlots.filter((slot) => slot !== id), id],
           multiSelectedStripIds: state.multiSelectedStripIds.filter((sid) => sid !== id),
-          selectedStripId: state.selectedStripId === id ? STRIP_ORDER[Math.max(0, idx - 1)] : state.selectedStripId,
+          selectedStripId: nextSelected,
           selectionKind: state.selectedStripId === id ? 'strip' : state.selectionKind,
           vcaGroups: state.vcaGroups
             .map((group) => ({
@@ -991,6 +999,7 @@ export const useMixer = create<MixerStore>()(
       partialize: (state) => ({
         strips: state.strips,
         sourceCount: state.sourceCount,
+        vacantSlots: state.vacantSlots,
         buses: state.buses,
         engine: state.engine,
         recorder: state.recorder,
