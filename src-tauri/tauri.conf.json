@@ -40,7 +40,10 @@
       "nsis"
     ],
     "resources": [
-      "resources/rename-cables.ps1"
+      "resources/rename-cables.ps1",
+      "../tools/ai-sidecar/sidecar.py",
+      "../tools/ai-sidecar/rvc_stream.py",
+      "../tools/ai-sidecar/requirements.txt"
     ],
     "icon": [
       "icons/32x32.png",

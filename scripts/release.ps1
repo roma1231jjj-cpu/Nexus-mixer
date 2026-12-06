@@ -93,6 +93,14 @@ if (Test-Path $portableStage) { Remove-Item $portableStage -Recurse -Force }
 New-Item -ItemType Directory -Path $portableStage | Out-Null
 Copy-Item $portableExe (Join-Path $portableStage "nexus-mixer.exe") -Force
 Copy-Item $portableReadme (Join-Path $portableStage "README-PORTABLE.txt") -Force
+# Voice AI sidecar travels with the portable build (script + requirements);
+# the user creates the venv on first run (see README-AI.txt).
+$aiStage = Join-Path $portableStage "tools\ai-sidecar"
+New-Item -ItemType Directory -Path $aiStage -Force | Out-Null
+Copy-Item (Join-Path $root "tools\ai-sidecar\sidecar.py") $aiStage -Force
+Copy-Item (Join-Path $root "tools\ai-sidecar\rvc_stream.py") $aiStage -Force
+Copy-Item (Join-Path $root "tools\ai-sidecar\requirements.txt") $aiStage -Force
+Copy-Item (Join-Path $root "tools\ai-sidecar\README-AI.txt") $aiStage -Force
 Compress-Archive -Path (Join-Path $portableStage "*") -DestinationPath $portable -Force
 Remove-Item $portableStage -Recurse -Force
 

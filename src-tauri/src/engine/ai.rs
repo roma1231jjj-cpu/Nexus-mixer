@@ -15,6 +15,7 @@
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::process::Child;
+use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -498,12 +499,7 @@ struct AiControlClient {
 }
 
 impl AiControlClient {
-    fn connect(
-        host: &str,
-        port: u16,
-        sample_rate: u32,
-        chunk_frames: u32,
-    ) -> Result<Self, String> {
+    fn connect(host: &str, port: u16, sample_rate: u32, chunk_frames: u32) -> Result<Self, String> {
         let address = (host, port)
             .to_socket_addrs()
             .map_err(|error| format!("Не удалось разрешить {host}:{port}: {error}"))?
@@ -551,8 +547,8 @@ impl AiControlClient {
         let _ = self.stream.set_read_timeout(Some(timeout));
         write_json(&mut self.stream, message)?;
         loop {
-            let (kind, payload) =
-                read_frame(&mut self.stream).map_err(|error| format!("Обмен с sidecar: {error}"))?;
+            let (kind, payload) = read_frame(&mut self.stream)
+                .map_err(|error| format!("Обмен с sidecar: {error}"))?;
             if kind != KIND_JSON {
                 continue;
             }
@@ -589,6 +585,48 @@ pub struct AiDownloadProgress {
 
 static DOWNLOAD_PROGRESS: OnceLock<Mutex<AiDownloadProgress>> = OnceLock::new();
 static SIDECAR_CHILD: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+/// Last stderr bytes of the spawned sidecar, shown when it dies early.
+static SIDECAR_STDERR: OnceLock<Mutex<Arc<Mutex<String>>>> = OnceLock::new();
+
+fn sidecar_stderr_slot() -> &'static Mutex<Arc<Mutex<String>>> {
+    SIDECAR_STDERR.get_or_init(|| Mutex::new(Arc::new(Mutex::new(String::new()))))
+}
+
+/// Tail of the captured sidecar stderr for diagnostics.
+pub fn sidecar_stderr_tail() -> String {
+    let buffer = sidecar_stderr_slot().lock().clone();
+    let text = buffer.lock().clone();
+    let tail: String = text
+        .chars()
+        .rev()
+        .take(2000)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    tail.trim().to_string()
+}
+
+fn spawn_stderr_reader(mut stderr: std::process::ChildStderr) {
+    std::thread::spawn(move || {
+        use std::io::Read;
+        let buffer = sidecar_stderr_slot().lock().clone();
+        let mut chunk = [0u8; 1024];
+        loop {
+            match stderr.read(&mut chunk) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let mut text = buffer.lock();
+                    text.push_str(&String::from_utf8_lossy(&chunk[..n]));
+                    if text.len() > 16 * 1024 {
+                        let cut = text.len() - 8 * 1024;
+                        text.drain(..cut);
+                    }
+                }
+            }
+        }
+    });
+}
 
 fn download_progress_slot() -> &'static Mutex<AiDownloadProgress> {
     DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(AiDownloadProgress::default()))
@@ -649,7 +687,9 @@ pub fn voice_models_dir() -> std::path::PathBuf {
     let home = std::env::var_os("USERPROFILE")
         .map(std::path::PathBuf::from)
         .unwrap_or_default();
-    home.join("Documents").join("Nexus-Mixer").join("VoiceModels")
+    home.join("Documents")
+        .join("Nexus-Mixer")
+        .join("VoiceModels")
 }
 
 /// Locate the bundled sidecar: prefer the repo venv, fall back to system python.
@@ -682,13 +722,15 @@ fn sidecar_invocation() -> Result<(std::path::PathBuf, Vec<String>), String> {
             return Ok((program, args));
         }
     }
-    Err("Не найден tools/ai-sidecar/sidecar.py рядом с программой".into())
+    Err(
+        "Не найден tools/ai-sidecar/sidecar.py рядом с программой. В установленной версии он входит в поставку; в портативной сборке распакуйте архив целиком. Файл можно также положить вручную: <папка программы>/tools/ai-sidecar/sidecar.py".into(),
+    )
 }
 
 /// Spawn the sidecar process with the onnx backend. Idempotent per port.
 pub fn start_sidecar_process(port: u16, models_dir: Option<String>) -> Result<String, String> {
     {
-        let mut slot = sidecar_child_slot().lock();
+        let slot = sidecar_child_slot().lock();
         if slot.is_some() {
             return Err("Sidecar уже запущен — сначала остановите его".into());
         }
@@ -702,14 +744,84 @@ pub fn start_sidecar_process(port: u16, models_dir: Option<String>) -> Result<St
             .clone()
             .unwrap_or_else(|| voice_models_dir().display().to_string()),
     );
-    let child = std::process::Command::new(&program)
+    let mut child = std::process::Command::new(&program)
         .args(&args)
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Не удалось запустить {program:?}: {error}"))?;
+        .map_err(|error| {
+            let hint = if program.as_os_str() == "python" {
+                "Python не найден в PATH. Установите Python 3.10+ с python.org или создайте venv:\n  tools\\ai-sidecar\\.venv\\Scripts\\python.exe -m pip install -r tools\\ai-sidecar\\requirements.txt".to_string()
+            } else {
+                String::new()
+            };
+            if hint.is_empty() {
+                format!("Не удалось запустить {program:?}: {error}")
+            } else {
+                format!("Не удалось запустить {program:?}: {error}\n{hint}")
+            }
+        })?;
+    if let Some(stderr) = child.stderr.take() {
+        spawn_stderr_reader(stderr);
+    }
     *sidecar_child_slot().lock() = Some(child);
-    Ok(format!("Sidecar запущен: {} — порт {port}", program.display()))
+
+    // The sidecar is "started" only when it actually answers the protocol
+    // handshake: a missing dependency makes Python exit within a second, and
+    // the old spawn-and-hope flow reported success and then a confusing
+    // connection error. Poll until the port accepts a hello, or fail with the
+    // captured stderr.
+    let started = std::time::Instant::now();
+    let mut last_error = String::from("sidecar не отвечает");
+    while started.elapsed() < std::time::Duration::from_secs(10) {
+        {
+            let mut slot = sidecar_child_slot().lock();
+            if let Some(child) = slot.as_mut() {
+                match child.try_wait() {
+                    Ok(Some(status)) => {
+                        slot.take();
+                        let tail = sidecar_stderr_tail();
+                        let reason = if tail.is_empty() {
+                            String::new()
+                        } else {
+                            format!(" Причина:\n{tail}")
+                        };
+                        return Err(format!(
+                            "Sidecar завершился сразу после запуска ({status}){reason}"
+                        ));
+                    }
+                    Ok(None) => {}
+                    Err(error) => last_error = format!("Не удалось опросить процесс sidecar: {error}"),
+                }
+            }
+        }
+        match AiControlClient::connect(DEFAULT_HOST, port, 48_000, 1_920) {
+            Ok(client) => {
+                client.shutdown();
+                return Ok(format!(
+                    "Sidecar запущен: {} — порт {port}",
+                    program.display()
+                ));
+            }
+            Err(error) => {
+                last_error = error;
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+    }
+    if let Some(mut child) = sidecar_child_slot().lock().take() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let tail = sidecar_stderr_tail();
+    let tail_note = if tail.is_empty() {
+        String::new()
+    } else {
+        format!(" Вывод процесса:\n{tail}")
+    };
+    Err(format!(
+        "Sidecar не открыл порт за 10 с ({last_error}){tail_note}"
+    ))
 }
 
 /// Stop a sidecar previously started by [`start_sidecar_process`].
@@ -722,7 +834,6 @@ pub fn stop_sidecar_process() -> String {
         "Sidecar не был запущен из приложения".into()
     }
 }
-
 /// Run one control-plane request against the sidecar (opens its own socket).
 pub fn control_request(
     host: &str,
@@ -871,7 +982,11 @@ mod tests {
             let request: Value = serde_json::from_slice(&payload).unwrap();
             assert_eq!(request["type"], "list_models");
             // Noise first: progress + a stray audio frame must be skipped.
-            write_json(&mut stream, &json!({ "type": "progress", "stage": "base", "done": 0, "total": 1 })).unwrap();
+            write_json(
+                &mut stream,
+                &json!({ "type": "progress", "stage": "base", "done": 0, "total": 1 }),
+            )
+            .unwrap();
             write_frame(&mut stream, KIND_AUDIO, &0u32.to_le_bytes()).unwrap();
             write_json(
                 &mut stream,

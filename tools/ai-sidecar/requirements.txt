@@ -1,0 +1,8 @@
+numpy
+soundfile
+onnxruntime
+voiceclonnx
+huggingface_hub
+# Optional: faster resampling and faiss index search; the sidecar works without them.
+scipy
+faiss-cpu

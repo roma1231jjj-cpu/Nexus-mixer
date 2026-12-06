@@ -566,7 +566,8 @@ fn ai_convert_file(
     output: String,
     config: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
-    let mut message = serde_json::json!({ "type": "convert_file", "input": input, "output": output });
+    let mut message =
+        serde_json::json!({ "type": "convert_file", "input": input, "output": output });
     if let Some(config) = config {
         message["config"] = config;
     }
