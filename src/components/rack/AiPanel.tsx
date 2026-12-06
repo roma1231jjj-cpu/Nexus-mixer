@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useAiLiveSync } from './aiLiveSync'
 import { Activity, Cpu, Download, FolderOpen, Gauge, Plug, Power, RefreshCw, Sparkles, Waves } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { STRIP_ORDER } from '../../data/defaults'
@@ -162,24 +163,37 @@ export function AiPanel() {
     return Boolean(model?.installed)
   }
 
-  const converterConfig = () => ({
-    model: libraryFileFor(LEGACY_MODEL_MAP[ai.modelId] ?? ai.modelId),
-    pitch: ai.pitch,
-    formant: ai.formant,
-    index_rate: ai.indexRate,
-    mix: ai.mix / 100,
-    chunk_ms: ai.chunkMs,
-    crossfade_ms: ai.crossfadeMs,
-    gpu_index: ai.gpuIndex,
-    denoise: ai.denoise,
-    gate_db: ai.gateDb,
-  })
+  // Read the FRESH store state, not the render-closure `ai`: applyRvcPreset
+  // sets the new preset and immediately pushes the converter config, so a
+  // stale closure would send the previous model/pitch to the sidecar while
+  // the UI already reports the new preset (audit-3 #6).
+  const converterConfig = () => {
+    const ai = useMixer.getState().ai
+    return {
+      model: libraryFileFor(LEGACY_MODEL_MAP[ai.modelId] ?? ai.modelId),
+      pitch: ai.pitch,
+      formant: ai.formant,
+      index_rate: ai.indexRate,
+      mix: ai.mix / 100,
+      chunk_ms: ai.chunkMs,
+      crossfade_ms: ai.crossfadeMs,
+      gpu_index: ai.gpuIndex,
+      denoise: ai.denoise,
+      gate_db: ai.gateDb,
+      // The converter must know the engine rate, otherwise it interprets
+      // 44.1/96 kHz PCM as 48 kHz (audit-3 #8).
+      sample_rate: useMixer.getState().engine.sampleRate,
+    }
+  }
 
   const connect = async () => {
     setBusy(true)
-    const result = await connectAiSidecar(converterConfig())
+    const config = converterConfig()
+    const result = await connectAiSidecar(config)
     setBusy(false)
-    if (result.ok) setAi({ local: false, enabled: true, mode: 'ai' })
+    if (result.ok) {
+      setAi({ local: false, enabled: true, mode: 'ai' })
+    }
     notify(
       result.ok
         ? t('ai.connected', { backend: result.ai?.backend ?? t('ai.unknown') })
@@ -202,8 +216,8 @@ export function AiPanel() {
     setBusy(false)
     if (message && !message.toLowerCase().includes('не удалось')) {
       notify(t('ai.sidecarStarted', { message }))
-      // The sidecar needs a moment to open the port before the handshake.
-      await new Promise((resolve) => setTimeout(resolve, 900))
+      // ai_start_sidecar returns only after the sidecar answered the
+      // protocol handshake, so the connect can go out immediately.
       await connect()
     } else {
       notify(t('ai.sidecarStartFailed', { error: message ?? t('ai.desktopOnly') }))
@@ -276,10 +290,11 @@ export function AiPanel() {
       source: ai.source ?? 'hw1',
     })
     notify(t('ai.rvcApplied', { name: preset.name }))
-    // Push the new model/pitch to the live converter without a reconnect.
-    const configured = await configureAiSidecar(converterConfig())
-    if (!configured.ok) void connect()
+    // The useAiLiveSync hook below pushes the new model/pitch to the running
+    // converter; no stale closure and no second path to maintain.
   }
+
+  useAiLiveSync({ connected, getConfig: converterConfig, configure: configureAiSidecar })
 
   // Voice hotkeys: Ctrl+Alt+1..n — RVC presets, Ctrl+Alt+0 — voice off.
   useEffect(() => {
