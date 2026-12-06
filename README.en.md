@@ -7,12 +7,12 @@ real-time voice effects.
 [Русская версия](README.md)
 
 [![Release](https://img.shields.io/github/v/release/roma1231jjj-cpu/Nexus-mixer?style=flat-square&label=release&color=8b5cf6)](https://github.com/roma1231jjj-cpu/Nexus-mixer/releases/latest)
-[![Tests](https://img.shields.io/badge/tests-105%20passed-2ea043?style=flat-square)](#tests)
+[![Tests](https://img.shields.io/badge/tests-166%20passed-2ea043?style=flat-square)](#tests)
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-4b5563?style=flat-square)](#installation)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.6.1 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.6.2 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -76,6 +76,29 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.6.2
+
+- **Audit 3 is fully closed.** PANIC no longer unmutes a hot microphone (new
+  and freed slots inherit mute and are pinned into the baseline); deleting a
+  source keeps its slot empty — routes, VCAs and macros survive; a full
+  preset is deeply validated and applied in one transaction, a corrupted file
+  rolls back entirely; undo covers devices, AI, engine, recorder, macros and
+  saved presets; the Voice AI sidecar ships inside NSIS and the portable
+  build; RVC conversion is fixed where it matters — pitch/formant/speaker_id
+  are really applied, offline conversion preserves the source duration, short
+  segments convert with padding, `.npy` without `.index` loads, and AI-path
+  overload now shows a warning in the panel.
+- **Preset shelf:** the current mix is saved under a name with a short
+  description to `Documents/Nexus-Mixer/Presets` — list, load with a
+  confirmation, rename, delete; an imported file joins the shelf.
+- **Living animations:** theme changes dissolve in a crossfade, panels slide
+  in from the side of their toggle, soft amber circles drift slowly behind
+  the console. The «Анимации» toggle in Settings restores instant behaviour.
+- **Responsiveness:** clickable elements answer within 40 ms, long operations
+  show a pulsing skeleton with a status line instead of a frozen layout. The
+  LED meter is verified against reality: green to −18 dB, amber to −6 dB,
+  red above, peaks hold and decay at 20 dB/s.
 
 ## What is new in 0.6.1
 
