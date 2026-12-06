@@ -692,6 +692,33 @@ pub fn voice_models_dir() -> std::path::PathBuf {
         .join("VoiceModels")
 }
 
+/// Candidate layouts of the bundled sidecar below one root. Tauri maps
+/// `bundle.resources` paths that leave the `src-tauri` directory into an
+/// `_up_` subfolder next to the installed executable, so the NSIS install
+/// needs `_up_\tools\ai-sidecar\sidecar.py` while the repo checkout and the
+/// portable zip use the plain `tools\ai-sidecar\` layout.
+fn sidecar_layouts(root: &std::path::Path) -> Vec<SidecarLayout> {
+    [root.join("tools"), root.join("_up_").join("tools")]
+        .into_iter()
+        .map(|tools| {
+            let base = tools.join("ai-sidecar");
+            SidecarLayout {
+                script: base.join("sidecar.py"),
+                venv_python: Some(
+                    base.join(".venv")
+                        .join("Scripts")
+                        .join("python.exe"),
+                ),
+            }
+        })
+        .collect()
+}
+
+struct SidecarLayout {
+    script: std::path::PathBuf,
+    venv_python: Option<std::path::PathBuf>,
+}
+
 /// Locate the bundled sidecar: prefer the repo venv, fall back to system python.
 fn sidecar_invocation() -> Result<(std::path::PathBuf, Vec<String>), String> {
     let root_candidates = [
@@ -702,21 +729,21 @@ fn sidecar_invocation() -> Result<(std::path::PathBuf, Vec<String>), String> {
             .unwrap_or_default(),
     ];
     for root in &root_candidates {
-        let venv_python = root
-            .join("tools")
-            .join("ai-sidecar")
-            .join(".venv")
-            .join("Scripts")
-            .join("python.exe");
-        let script = root.join("tools").join("ai-sidecar").join("sidecar.py");
-        if script.exists() {
-            let (program, prefix): (std::path::PathBuf, Vec<String>) = if venv_python.exists() {
-                (venv_python, vec![])
+        for layout in sidecar_layouts(root) {
+            if !layout.script.exists() {
+                continue;
+            }
+            let (program, prefix): (std::path::PathBuf, Vec<String>) = if layout
+                .venv_python
+                .as_ref()
+                .is_some_and(|python| python.exists())
+            {
+                (layout.venv_python.unwrap(), vec![])
             } else {
                 ("python".into(), vec![])
             };
             let mut args = prefix;
-            args.push(script.display().to_string());
+            args.push(layout.script.display().to_string());
             args.push("--backend".into());
             args.push("onnx".into());
             return Ok((program, args));
@@ -898,6 +925,23 @@ fn io_error(error: io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sidecar_layouts_cover_repo_and_installed_bundle_paths() {
+        let root = std::path::Path::new("C:\\app");
+        let layouts = sidecar_layouts(root);
+        assert_eq!(layouts.len(), 2);
+        assert_eq!(layouts[0].script.as_path(), root.join("tools").join("ai-sidecar").join("sidecar.py").as_path());
+        // The NSIS install maps `../tools/...` resources into `_up_` (audit-3 #5).
+        assert_eq!(
+            layouts[1].script.as_path(),
+            root.join("_up_").join("tools").join("ai-sidecar").join("sidecar.py").as_path()
+        );
+        assert_eq!(
+            layouts[1].venv_python.as_deref().unwrap(),
+            root.join("_up_").join("tools").join("ai-sidecar").join(".venv").join("Scripts").join("python.exe")
+        );
+    }
 
     #[test]
     fn frames_roundtrip_between_writer_and_reader() {
