@@ -119,6 +119,24 @@ export function Sequencer({ sampleIds, sampleNames, sampleColors, onTrigger, onS
     for (const id of sampleIdsRef.current) onStopRef.current(id)
   }
 
+  // The keep-alive rack keeps this panel mounted behind other tabs and running
+  // bars audible with no visible cue: publish the playing state and expose a
+  // Stop All entry point (audit-3 #12).
+  const handleStopRef = useRef(handleStop)
+  handleStopRef.current = handleStop
+
+  useEffect(() => {
+    useUi.getState().setSequencerRunning(seq.running)
+  }, [seq.running])
+
+  useEffect(() => {
+    useUi.getState().setSequencerStopAll(() => handleStopRef.current())
+    return () => {
+      useUi.getState().setSequencerRunning(false)
+      useUi.getState().setSequencerStopAll(null)
+    }
+  }, [])
+
   return (
     <div style={{
       marginTop: 8,

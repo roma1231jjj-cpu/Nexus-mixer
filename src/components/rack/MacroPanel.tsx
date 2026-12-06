@@ -56,6 +56,13 @@ export function MacroPanel() {
     }
   }, [])
 
+  // With keep-alive panes the panel survives a rack tab switch — an unmount
+  // cleanup alone never releases a hold started moments earlier.
+  const rackTab = useMixer((s) => s.rackTab)
+  useEffect(() => {
+    if (pressedRef.current) endHold(pressedRef.current)
+  }, [rackTab])
+
   return (
     <>
       <span className="section-label">Macro buttons · {macros.length}</span>

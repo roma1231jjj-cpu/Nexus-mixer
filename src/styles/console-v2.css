@@ -1494,6 +1494,25 @@ body {
   height: 36px;
 }
 
+.rack-seq-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 9px 7px 12px;
+  font-size: 10px;
+  color: var(--accent-foreground);
+  background: var(--accent-surface);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  white-space: nowrap;
+}
+
+.rack-seq-badge .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+
 .rack-body {
   flex: 1;
   min-height: 0;

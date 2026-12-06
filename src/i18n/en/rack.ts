@@ -1,6 +1,8 @@
 import type { Rack } from '../ru/rack'
 
 export const rack: Rack = {
+  'rack.seqPlaying': 'Sequencer is playing',
+  'rack.seqStopAll': 'Stop all pads',
   'rack.title.fx': 'Channel',
   'rack.title.out': 'Output',
   'rack.title.rack': 'Rack',
@@ -97,6 +99,7 @@ export const rack: Rack = {
   'ai.voice': 'Voice: {name}',
   'ai.pong': 'Sidecar answered · {ms} ms',
   'ai.noPong': 'The sidecar did not answer',
+  'ai.opFailedGeneric': 'The sidecar reported an error',
   'ai.unknown': 'unknown',
   'ai.rvcPresets': 'RVC presets · real voice changer',
   'ai.rvcSub': 'ONNX inference on CPU. Honest latency: chunk + inference.',

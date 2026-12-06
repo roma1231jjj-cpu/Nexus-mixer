@@ -429,9 +429,9 @@ fn connect_ai_sidecar(
     )?;
 
     if let Some(config) = config {
-        if let Err(error) = state.ai().configure(config) {
-            tracing::warn!(%error, "AI sidecar configure failed");
-        }
+        // Audit-3 #11: a failing configuration after a successful handshake
+        // must surface as an error, not as a silently "connected" sidecar.
+        state.ai().configure(config)?;
     }
     Ok(state.ai().status())
 }

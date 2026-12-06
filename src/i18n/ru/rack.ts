@@ -1,4 +1,6 @@
 export const rack = {
+  'rack.seqPlaying': 'Секвенсор играет',
+  'rack.seqStopAll': 'Остановить пэды',
   'rack.title.fx': 'Канал',
   'rack.title.out': 'Выход',
   'rack.title.rack': 'Рэк',
@@ -95,6 +97,7 @@ export const rack = {
   'ai.voice': 'Голос: {name}',
   'ai.pong': 'Sidecar отвечает · {ms} мс',
   'ai.noPong': 'Sidecar не ответил',
+  'ai.opFailedGeneric': 'Sidecar сообщил об ошибке',
   'ai.unknown': 'unknown',
   'ai.rvcPresets': 'RVC-пресеты · настоящий войсчейнджер',
   'ai.rvcSub': 'ONNX-инференс на CPU. Задержка честная: чанк + инференс.',

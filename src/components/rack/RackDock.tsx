@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Suspense, lazy } from 'react'
-import { X } from '../../ui/icons'
+import { Music, Square, X } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
+import { useUi } from '../../store/useUi'
 import { StripFx } from './StripFx'
 import { BusFx } from './BusFx'
 import { MacroPanel } from './MacroPanel'
@@ -154,6 +155,10 @@ export function RackDock({ onClose }: { onClose: () => void }) {
     pane.style.animation = ''
   }, [activeTab])
 
+  const sequencerRunning = useUi((s) => s.sequencerRunning)
+  const sequencerStopAll = useUi((s) => s.sequencerStopAll)
+  const sequencerVisible = sequencerRunning && activeTab !== 'sound'
+
   return (
     <aside className="rack-dock" aria-label={t('rack.panelAria')}>
       <div className="rack-content">
@@ -162,6 +167,23 @@ export function RackDock({ onClose }: { onClose: () => void }) {
             <span className="rack-title">{title}</span>
             <span className="rack-sub">{sub}</span>
           </div>
+          {sequencerVisible ? (
+            <span className="rack-seq-badge">
+              <Music size={11} aria-hidden="true" />
+              <span>{t('rack.seqPlaying')}</span>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={t('rack.seqStopAll')}
+                data-tip={t('rack.seqStopAll')}
+                onClick={() => {
+                  if (sequencerStopAll) sequencerStopAll()
+                }}
+              >
+                <Square size={12} />
+              </button>
+            </span>
+          ) : null}
           <span className="rack-selection-dot" style={{ background: activeTab === 'fx' ? target.color : 'var(--accent)' }} />
           <button
             type="button"

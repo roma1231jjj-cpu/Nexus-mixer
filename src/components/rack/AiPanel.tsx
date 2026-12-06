@@ -257,9 +257,11 @@ export function AiPanel() {
       setDownloadingId(preset.id)
       setDownloadNote(null)
       const started = await aiDownloadModel(preset.hf)
-      if (!started) {
+      if (!started.ok) {
         setDownloadingId(null)
-        notify(t('ai.desktopOnly'))
+        // Surface the real failure (missing Python, download error), not a
+        // generic 'desktop only' placeholder (audit-3 #11).
+        notify(started.error ?? t('ai.rvcDownloadFailed', { error: t('ai.opFailedGeneric') }))
         return
       }
       // The download runs in Rust; poll the shared progress snapshot.
@@ -325,11 +327,11 @@ export function AiPanel() {
       })
       if (typeof picked !== 'string' || !picked) return
       const result = await aiImportModel(picked, modelsDir ?? undefined)
-      if (result) {
-        notify(t('ai.importDone', { file: result.file }))
+      if (result.ok && result.value) {
+        notify(t('ai.importDone', { file: result.value.file }))
         await refreshLibrary()
       } else {
-        notify(t('ai.importFailed', { error: t('ai.desktopOnly') }))
+        notify(t('ai.importFailed', { error: result.error ?? t('ai.opFailedGeneric') }))
       }
     } catch (error) {
       notify(t('ai.importFailed', { error: String(error) }))
@@ -350,8 +352,13 @@ export function AiPanel() {
       setBusy(true)
       const result = await aiConvertFile(picked, target, converterConfig())
       setBusy(false)
-      if (result) notify(t('ai.convertDone', { output: result.output, seconds: result.seconds, rate: result.sampleRate }))
-      else notify(t('ai.convertFailed', { error: t('ai.desktopOnly') }))
+      if (result.ok && result.value) {
+        notify(
+          t('ai.convertDone', { output: result.value.output, seconds: result.value.seconds, rate: result.value.sampleRate }),
+        )
+      } else {
+        notify(t('ai.convertFailed', { error: result.error ?? t('ai.opFailedGeneric') }))
+      }
     } catch (error) {
       setBusy(false)
       notify(t('ai.convertFailed', { error: String(error) }))

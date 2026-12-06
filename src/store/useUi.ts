@@ -18,6 +18,11 @@ interface UiState {
   notify: (text: string) => void
   requestRemoveSource: (id: StripId) => void
   closeRemoveSource: () => void
+  /** Step sequencer keeps playing in hidden keep-alive panes (audit-3 #12). */
+  sequencerRunning: boolean
+  sequencerStopAll: (() => void) | null
+  setSequencerRunning: (running: boolean) => void
+  setSequencerStopAll: (stop: (() => void) | null) => void
 }
 
 let toastCounter = 0
@@ -26,6 +31,8 @@ export const useUi = create<UiState>((set) => ({
   rackOpen: false,
   guideOpen: false,
   toast: null,
+  sequencerRunning: false,
+  sequencerStopAll: null,
   setRackOpen: (rackOpen) => {
     if (rackOpen) {
       const mixer = useMixer.getState()
@@ -60,6 +67,8 @@ export const useUi = create<UiState>((set) => ({
     set({ removeCandidate: id })
   },
   closeRemoveSource: () => set({ removeCandidate: null }),
+  setSequencerRunning: (sequencerRunning) => set({ sequencerRunning }),
+  setSequencerStopAll: (sequencerStopAll) => set({ sequencerStopAll }),
   notify: (text) => {
     const id = ++toastCounter
     set({ toast: { id, text } })

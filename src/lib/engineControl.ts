@@ -210,14 +210,21 @@ export async function aiListModels(dir?: string): Promise<AiModelsReply | null> 
   return result.ok ? (result.value ?? null) : null
 }
 
+/** Result of a long AI sidecar operation; the real error text is preserved. */
+export interface AiOpResult<V> {
+  ok: boolean
+  error?: string
+  value?: V
+}
+
 /** Start a background model download; poll with `aiDownloadProgress`. */
-export async function aiDownloadModel(modelRef: string, dir?: string): Promise<boolean> {
-  if (!engineBridge.available) return false
+export async function aiDownloadModel(modelRef: string, dir?: string): Promise<AiOpResult<null>> {
+  if (!engineBridge.available) return { ok: false, error: t('ai.desktopOnly') }
   const result = await engineBridge.callResult<null>('ai_download_model', {
     modelRef,
     ...(dir ? { dir } : {}),
   })
-  return result.ok
+  return result.ok ? { ok: true } : { ok: false, error: result.error ?? t('ai.opFailedGeneric') }
 }
 
 export async function aiDownloadProgress(): Promise<AiDownloadProgress | null> {
@@ -227,13 +234,18 @@ export async function aiDownloadProgress(): Promise<AiDownloadProgress | null> {
 }
 
 /** Copy a user-picked model file into the library folder. */
-export async function aiImportModel(source: string, dir?: string): Promise<{ file: string; backend: string } | null> {
-  if (!engineBridge.available) return null
+export async function aiImportModel(
+  source: string,
+  dir?: string,
+): Promise<AiOpResult<{ file: string; backend: string }>> {
+  if (!engineBridge.available) return { ok: false, error: t('ai.desktopOnly') }
   const result = await engineBridge.callResult<{ file: string; backend: string }>('ai_import_model', {
     source,
     ...(dir ? { dir } : {}),
   })
-  return result.ok ? (result.value ?? null) : null
+  return result.ok && result.value
+    ? { ok: true, value: result.value }
+    : { ok: false, error: result.error ?? t('ai.opFailedGeneric') }
 }
 
 /** Convert a complete audio file through the RVC engine. */
@@ -241,13 +253,15 @@ export async function aiConvertFile(
   input: string,
   output: string,
   config?: Record<string, unknown>,
-): Promise<{ output: string; sampleRate: number; seconds: number } | null> {
-  if (!engineBridge.available) return null
+): Promise<AiOpResult<{ output: string; sampleRate: number; seconds: number }>> {
+  if (!engineBridge.available) return { ok: false, error: t('ai.desktopOnly') }
   const result = await engineBridge.callResult<{ output: string; sampleRate: number; seconds: number }>(
     'ai_convert_file',
     { input, output, ...(config ? { config } : {}) },
   )
-  return result.ok ? (result.value ?? null) : null
+  return result.ok && result.value
+    ? { ok: true, value: result.value }
+    : { ok: false, error: result.error ?? t('ai.opFailedGeneric') }
 }
 
 /** Start the bundled sidecar process (onnx backend). */
