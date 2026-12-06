@@ -21,6 +21,7 @@ import type {
   VcaGroup,
 } from '../types'
 import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, makeBuses, makeEmptyStrip, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
+import { changeTheme } from '../lib/themeChange'
 
 interface MixerActions {
   setTheme: (theme: Theme) => void
@@ -268,6 +269,13 @@ const applyTheme = (theme: Theme) => {
   }
 }
 
+/**
+ * Paint + store in one atomic block, wrapped into the View-Transition
+ * crossfade (see themeChange.ts) so a theme change dissolves instead of
+ * snapping.
+ */
+const applyThemeAnimated = (theme: Theme, write: () => void) => changeTheme(theme, write, applyTheme)
+
 const withSoloFlag = (strips: Record<StripId, Strip>) => ({
   strips,
   soloActive: Object.values(strips).some((s) => s.solo),
@@ -280,14 +288,12 @@ export const useMixer = create<MixerStore>()(
       ...makeInitialState(),
 
       setTheme: (theme) => {
-        applyTheme(theme)
-        set({ theme })
+        applyThemeAnimated(theme, () => set({ theme }))
       },
       toggleTheme: () => {
         const order: Theme[] = ['studio', 'dark', 'light']
         const theme = order[(order.indexOf(get().theme) + 1) % order.length]
-        applyTheme(theme)
-        set({ theme })
+        applyThemeAnimated(theme, () => set({ theme }))
       },
 
       setStrip: (id, patchRaw) =>

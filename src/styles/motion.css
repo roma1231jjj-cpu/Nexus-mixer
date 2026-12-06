@@ -315,3 +315,38 @@
   transition: none !important;
   animation: none !important;
 }
+
+/* ------------------------------ theme fade ------------------------------- */
+
+/*
+ * Theme dissolve. When the browser supports the View Transitions API the old
+ * look is snapshotted over the new one and fades out (~300 ms ease-out) —
+ * the new surface never jumps. WebView2 (Edge 111+) takes this path; without
+ * the API the in-place colour lerp window (.theme-lerp) crossfades colours
+ * instead.
+ */
+@keyframes themeOldOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+::view-transition-old(root) {
+  animation: themeOldOut 0.3s cubic-bezier(0.22, 0.61, 0.35, 1) both;
+}
+
+::view-transition-new(root) {
+  animation: none;
+}
+
+/* Fallback: enable colour transitions across the tree for the fade window. */
+.theme-lerp,
+.theme-lerp *,
+.theme-lerp *::before,
+.theme-lerp *::after {
+  transition: background-color 0.3s var(--ease), color 0.3s var(--ease),
+    border-color 0.3s var(--ease), fill 0.3s var(--ease), stroke 0.3s var(--ease) !important;
+}
