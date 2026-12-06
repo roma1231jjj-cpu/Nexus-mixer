@@ -119,6 +119,7 @@ export const rack: Rack = {
   'ai.latencyIdle': 'no stream',
   'ai.latencyTip': 'Chunk + smoothing + inference, measured as it happens. Over 1 s — prefer file conversion.',
   'ai.convertFile': 'Convert file',
+  'ai.busy': 'Working…',
   'ai.convertPick': 'Audio to convert',
   'ai.convertSave': 'Where to save the result',
   'ai.convertDone': 'Done: {output} · {seconds} s · {rate} Hz',

@@ -243,6 +243,12 @@ export function SettingsDrawer() {
                 {t('settings.demoNote')}
               </p>
             ) : null}
+            {busy ? (
+              <div className="op-skeleton" role="status">
+                <span className="nx-skel" />
+                <span>{t('settings.engineBusy')}</span>
+              </div>
+            ) : null}
             {status.running && runtimeInfo && runtimeInfo.warnings.length > 0 ? (
               <ul className="engine-warnings">
                 {runtimeInfo.warnings.map((warning) => (

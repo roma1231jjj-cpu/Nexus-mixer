@@ -542,3 +542,67 @@
 :root[data-motion='off'] .drift-field {
   display: none;
 }
+
+/* --------------------------- instant active feel -------------------------- */
+
+/*
+ * Clickable surfaces answer in under 50 ms: while :active matches, the
+ * transition into the pressed state runs on a 40 ms clock instead of the
+ * ambient 120-220 ms one, so the press reads as immediate even though the
+ * release still eases back slowly.
+ */
+.tool-btn:active,
+.icon-btn:active,
+.mini-toggle:active,
+.route-chip:active,
+.matrix-cell:active,
+.bus-device:active,
+.strip-device:active,
+.add-source-btn:active,
+.btn:active,
+.lang-btn:active,
+.model-card:active,
+.rack-close:active {
+  transition-duration: 0.04s !important;
+}
+
+.btn:active {
+  transform: scale(0.975);
+}
+
+.model-card:active,
+.add-source-btn:active {
+  transform: scale(0.985);
+}
+
+/* --------------------------- long-operation feel -------------------------- */
+
+/*
+ * While a slow sidecar/engine operation runs, the section answers with a
+ * pulsing skeleton bar next to a one-line status instead of a frozen layout.
+ */
+.op-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.op-skeleton .nx-skel {
+  flex: 1;
+  height: 14px;
+  border-radius: var(--radius-xs);
+}
+
+.op-skeleton span:last-child {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: var(--faint);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:root[data-motion='off'] .nx-skel {
+  animation: none;
+  opacity: 0.55;
+}

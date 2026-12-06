@@ -117,6 +117,7 @@ export const rack = {
   'ai.latencyIdle': 'нет потока',
   'ai.latencyTip': 'Чанк + сглаживание + инференс, измерено по факту. Больше 1 с — используйте конверсию файла.',
   'ai.convertFile': 'Конвертировать файл',
+  'ai.busy': 'Работаю…',
   'ai.convertPick': 'Аудио для конверсии',
   'ai.convertSave': 'Куда сохранить результат',
   'ai.convertDone': 'Готово: {output} · {seconds} с · {rate} Гц',

@@ -690,6 +690,12 @@ export function AiPanel() {
               <Waves size={12} /> {t('ai.convertFile')}
             </button>
           </div>
+          {busy ? (
+            <div className="op-skeleton" role="status">
+              <span className="nx-skel" />
+              <span>{t('ai.busy')}</span>
+            </div>
+          ) : null}
         </div>
       </section>
 

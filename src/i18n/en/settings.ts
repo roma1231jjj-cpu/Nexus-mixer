@@ -26,6 +26,7 @@ export const settings: Settings = {
     'The real engine is available in the desktop build; in the browser the telemetry is simulated.',
   'settings.start': 'Start',
   'settings.stop': 'Stop',
+  'settings.engineBusy': 'Switching engine…',
 
   'settings.cables': 'Virtual audio cables',
   'settings.vacTitle': 'Virtual Audio Cable · {state}',

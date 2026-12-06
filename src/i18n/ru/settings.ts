@@ -24,6 +24,7 @@ export const settings = {
     'Реальный движок доступен в desktop-сборке; в браузере работает симуляция телеметрии.',
   'settings.start': 'Запуск',
   'settings.stop': 'Стоп',
+  'settings.engineBusy': 'Движок переключается…',
 
   'settings.cables': 'Виртуальные аудиокабели',
   'settings.vacTitle': 'Virtual Audio Cable · {state}',
