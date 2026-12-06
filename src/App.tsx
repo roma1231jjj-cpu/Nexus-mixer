@@ -9,6 +9,7 @@ import { StatusBar } from './components/StatusBar'
 import { AddSourceDialog } from './components/AddSourceDialog'
 import { RemoveSourceDialog } from './components/RemoveSourceDialog'
 import { PanelSkeleton } from './components/PanelSkeleton'
+import { DriftField } from './components/DriftField'
 import { PanelFx } from './lib/panelFx'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateBanner } from './components/UpdateBanner'
@@ -231,6 +232,7 @@ export default function App() {
 
   return (
     <MidiLearnProvider key={lang}>
+      <DriftField />
       <div className="app-shell">
         <TitleBar />
         <Toolbar />

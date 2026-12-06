@@ -430,3 +430,115 @@
   transition: none !important;
   opacity: 0;
 }
+
+/* ----------------------------- drifting field ----------------------------- */
+
+/*
+ * Three large, very soft theme-coloured orbs drifting behind the console.
+ * Paint is a radial gradient with a feathered edge (no blur filters), movement
+ * is pure transform on composited layers, one slow orbit per orb (90-120 s,
+ * ease-in-out alternate) with uneven mid keyframes for a light sway. The
+ * in-app Анимации toggle removes the field entirely.
+ */
+.drift-field {
+  position: fixed;
+  inset: -14%;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.drift-orb {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.drift-orb-a {
+  width: 46vmax;
+  height: 46vmax;
+  left: -6%;
+  top: -16%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 5%, transparent), transparent 72%);
+  animation: driftA 112s ease-in-out infinite alternate;
+}
+
+.drift-orb-b {
+  width: 38vmax;
+  height: 38vmax;
+  right: -12%;
+  top: 22%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-bright) 4%, transparent), transparent 70%);
+  animation: driftB 94s ease-in-out infinite alternate;
+}
+
+.drift-orb-c {
+  width: 52vmax;
+  height: 52vmax;
+  left: 24%;
+  bottom: -30%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-deep) 6%, transparent), transparent 74%);
+  animation: driftC 120s ease-in-out infinite alternate;
+}
+
+@keyframes driftA {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  34% {
+    transform: translate3d(5vw, 3vh, 0);
+  }
+  61% {
+    transform: translate3d(2vw, 8vh, 0);
+  }
+  100% {
+    transform: translate3d(9vw, 5vh, 0);
+  }
+}
+
+@keyframes driftB {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  28% {
+    transform: translate3d(-4vw, 5vh, 0);
+  }
+  57% {
+    transform: translate3d(-8vw, 1vh, 0);
+  }
+  100% {
+    transform: translate3d(-3vw, -6vh, 0);
+  }
+}
+
+@keyframes driftC {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  38% {
+    transform: translate3d(6vw, -4vh, 0);
+  }
+  66% {
+    transform: translate3d(-2vw, -8vh, 0);
+  }
+  100% {
+    transform: translate3d(4vw, -2vh, 0);
+  }
+}
+
+:root[data-theme='light'] .drift-orb-a {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 4%, transparent), transparent 72%);
+}
+
+:root[data-theme='light'] .drift-orb-b {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-bright) 3%, transparent), transparent 70%);
+}
+
+:root[data-theme='light'] .drift-orb-c {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-deep) 4%, transparent), transparent 74%);
+}
+
+:root[data-motion='off'] .drift-field {
+  display: none;
+}
