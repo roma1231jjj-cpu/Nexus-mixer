@@ -214,6 +214,19 @@ function applyPanicRestore(
   ) as Record<StripId, Strip>
 }
 
+/**
+ * True while PANIC silences the mixer: either the latched snapshot or a held
+ * momentary panic macro. New or re-filled source slots must inherit mute=true,
+ * otherwise a source added mid-panic opens a hot microphone.
+ */
+function panicMuteActive(): boolean {
+  if (panicSnapshot) return true
+  for (const snap of momentarySnapshots.values()) {
+    if (snap.action.type === 'panic') return true
+  }
+  return false
+}
+
 /** A held macro that owns any global AI field. */
 function aiOwnedByHeld(held: MomentarySnapshot[]): boolean {
   return held.some((snap) => snap.action.type === 'ai' || (snap.aiKeys?.length ?? 0) > 0)
@@ -490,10 +503,29 @@ export const useMixer = create<MixerStore>()(
         if (state.sourceCount >= STRIP_ORDER.length) return null
         const id = STRIP_ORDER[state.sourceCount]
         const strip = state.strips[id]
+        // A source added while PANIC owns the mutes stays muted: a fresh
+        // channel must never open a hot microphone through the panic latch.
+        const panicMuted = panicMuteActive()
         const next: Strip = {
           ...strip,
           deviceId,
           name: name?.trim() || strip.name,
+          ...(panicMuted ? { mute: true } : {}),
+        }
+        // The latch/momentary snapshots cover every slot, so releasing PANIC
+        // would otherwise restore the new slot to its recorded pre-panic mute
+        // (false) and open a hot microphone. The slot had no voice before the
+        // panic: pin it as muted in every owner's baseline.
+        if (panicMuted) {
+          if (panicSnapshot) {
+            panicSnapshot = { ...panicSnapshot, [id]: true }
+            storePanicSnapshot(panicSnapshot)
+          }
+          for (const snap of momentarySnapshots.values()) {
+            if (snap.action.type === 'panic' && snap.strips[id]) {
+              snap.strips = { ...snap.strips, [id]: { ...snap.strips[id], mute: true } }
+            }
+          }
         }
         set({
           strips: { ...state.strips, [id]: next },
@@ -522,7 +554,9 @@ export const useMixer = create<MixerStore>()(
           strips[target] = { ...next, id: target, routing: defaultRouting(target) }
         }
         const vacated = STRIP_ORDER[count - 1]
-        strips[vacated] = makeEmptyStrip(vacated)
+        // The blank slot inherits the active PANIC too: re-filling it later
+        // must not resurrect an unmuted channel while the latch is still on.
+        strips[vacated] = { ...makeEmptyStrip(vacated), ...(panicMuteActive() ? { mute: true } : {}) }
 
         set({
           strips,

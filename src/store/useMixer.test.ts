@@ -340,3 +340,52 @@ describe('logic fixes D08-13', () => {
     expect(state().strips.hw2.mute).toBe(true)
   })
 })
+
+describe('sources added while PANIC is active (audit-3 #1)', () => {
+  const panicMacro = (): string => {
+    state().addMacro()
+    const id = state().macros[state().macros.length - 1].id
+    state().updateMacro(id, { label: 'PANIC', action: { type: 'panic' } })
+    return id
+  }
+  const findInput = (): string => state().devices.find((d) => d.kind === 'input')?.id ?? 'in:test'
+
+  it('a source added during a latched PANIC starts muted and stays muted after release', () => {
+    const id = panicMacro()
+    state().runMacro(id)
+    expect(state().isPanicLatched()).toBe(true)
+
+    const added = state().addSource(findInput(), 'Новый')
+    expect(added).not.toBeNull()
+    expect(state().strips[added!].mute).toBe(true)
+
+    state().runMacro(id)
+    expect(state().isPanicLatched()).toBe(false)
+    // The slot was not part of the pre-panic snapshot: no surprise hot mic.
+    expect(state().strips[added!].mute).toBe(true)
+  })
+
+  it('a source added during a held momentary PANIC starts muted', () => {
+    const id = panicMacro()
+    state().updateMacro(id, { momentary: true })
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    const added = state().addSource(findInput(), 'Новый')
+    expect(state().strips[added!].mute).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips[added!].mute).toBe(true)
+  })
+
+  it('the vacated slot inherits the panic mute', () => {
+    const added = state().addSource(findInput(), 'Тест')
+    const id = panicMacro()
+    state().runMacro(id)
+
+    state().removeSource(added!)
+    expect(state().sourceCount).toBe(5)
+    expect(state().strips[added!].mute).toBe(true)
+    expect(state().isPanicLatched()).toBe(true)
+  })
+})
