@@ -265,10 +265,12 @@ export async function aiConvertFile(
 }
 
 /** Start the bundled sidecar process (onnx backend). */
-export async function aiStartSidecar(): Promise<string | null> {
-  if (!engineBridge.available) return null
+export async function aiStartSidecar(): Promise<{ ok: boolean; message: string | null }> {
+  if (!engineBridge.available) return { ok: false, message: null }
   const result = await engineBridge.callResult<string>('ai_start_sidecar')
-  return result.ok ? (result.value ?? null) : (result.error ?? null)
+  return result.ok
+    ? { ok: true, message: result.value ?? null }
+    : { ok: false, message: result.error ?? null }
 }
 
 export async function aiStopSidecar(): Promise<string | null> {

@@ -212,15 +212,15 @@ export function AiPanel() {
 
   const startSidecar = async () => {
     setBusy(true)
-    const message = await aiStartSidecar()
+    const result = await aiStartSidecar()
     setBusy(false)
-    if (message && !message.toLowerCase().includes('не удалось')) {
-      notify(t('ai.sidecarStarted', { message }))
+    if (result.ok) {
+      notify(t('ai.sidecarStarted', { message: result.message ?? '' }))
       // ai_start_sidecar returns only after the sidecar answered the
       // protocol handshake, so the connect can go out immediately.
       await connect()
     } else {
-      notify(t('ai.sidecarStartFailed', { error: message ?? t('ai.desktopOnly') }))
+      notify(t('ai.sidecarStartFailed', { error: result.message ?? t('ai.desktopOnly') }))
     }
   }
 
