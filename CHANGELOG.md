@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.6.3 - 2026-12-09
+
+### Аудит-4 закрыт полностью (17/17)
+
+- **UI не врёт про каналы и undo.** Удаление источника больше не прячет последний
+  активный канал (окно видимых полос учитывает дыры), undo восстанавливает
+  карту пустых слотов, deviceId шин, cue/phantom/aiPresetId и цвет канала —
+  после undo канал не перезаписывается и выходит по правильному устройству.
+- **Пресеты и сцены проходят жёсткую валидацию:** частичный полный пресет
+  (пустые strips/buses, обрывок `ai`) и сцены с повреждёнными вложенными FX
+  (например `fx.eq: null`) отклоняются до атомарного применения. Пресет,
+  undo и сцена больше не обходят зажатый momentary mute. Импорт собственного
+  полного пресета сохраняет deviceId шин.
+- **Полка пресетов безопасна к перезаписи:** сохранение под занятым именем
+  требует явного подтверждения, запись идёт во временный файл с атомарной
+  заменой; переименование пишет новый файл до удаления старого; лимит имени
+  считает символы, а не байты — длинное кириллическое имя сохраняется и
+  открывается.
+- **Voice AI: гонок и невидимых ошибок нет.** Control-клиент не переключает
+  частоту живого конвертера, offline-конверсия идёт на отдельном экземпляре,
+  control-операции сериализованы; ручка не перезагружает уже загруженную
+  модель; флаг перегрузки считается от `rtf < 1` и не залипает после одного
+  сорванного дедлайна; прогресс модели активен с момента сброса, параллельное
+  скачивание отклоняется; UI различает успех и ошибку старта сайдкара, а
+  README RU/EN честно объясняет, что одиночный portable .exe не несёт
+  Python-sidecar.
+- **Сборка консистентна:** package-lock.json синхронизирован с package.json.
+
+English (short): audit 4 fully closed — channel window survives slot holes,
+undo now restores vacant slots, bus deviceIds and channel details; partial
+presets and scenes with broken nested FX are rejected before atomic apply;
+momentary mute can no longer be bypassed by preset/undo/scene; preset shelf
+overwrites require a confirmation and are written atomically; Voice AI races
+are gone (control keeps the live converter rate, offline runs on a separate
+converter instance, overload starts from `rtf < 1` and does not latch);
+sidecar start errors are shown as errors, and README RU/EN explain what a
+single-file portable build can and cannot carry.
+
 ## 0.6.2 - 2026-12-07
 
 ### Аудит-3 закрыт полностью

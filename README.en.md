@@ -7,12 +7,12 @@ real-time voice effects.
 [Русская версия](README.md)
 
 [![Release](https://img.shields.io/github/v/release/roma1231jjj-cpu/Nexus-mixer?style=flat-square&label=release&color=8b5cf6)](https://github.com/roma1231jjj-cpu/Nexus-mixer/releases/latest)
-[![Tests](https://img.shields.io/badge/tests-166%20passed-2ea043?style=flat-square)](#tests)
+[![Tests](https://img.shields.io/badge/tests-184%20passed-2ea043?style=flat-square)](#tests)
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-4b5563?style=flat-square)](#installation)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × AutSquad** · v0.6.2 · Windows 10/11 x64 · Russian and English UI
+> **Nexus × AutSquad** · v0.6.3 · Windows 10/11 x64 · Russian and English UI
 
 Three themes in the English interface:
 
@@ -76,6 +76,23 @@ A theme is not just a colour swap: text contrast, borders, glow, faders, meters,
 device selectors and modal surfaces are rebuilt for each skin.
 
 ---
+
+## What is new in 0.6.3
+
+- **Audit 4 is fully closed (17 findings).** Deleting a source no longer hides
+  the last active channel, undo restores the vacant-slot map, bus deviceIds,
+  cue/phantom/aiPresetId and channel colour. A partial full preset and scenes
+  with broken nested FX are rejected before the atomic apply; held momentary
+  mute can no longer be bypassed by a preset, undo or scene.
+- **The preset shelf is safe:** overwriting an existing name demands an
+  explicit confirmation, saving writes a temp file with an atomic replace,
+  renaming writes the new file before removing the old one, and Cyrillic
+  names count characters, not bytes.
+- **Voice AI without races or invisible errors:** the control client no
+  longer retunes the live converter, offline conversion runs on a separate
+  converter instance, a knob does not reload the already loaded model, the
+  overload flag starts from `rtf < 1` and does not latch, download progress
+  is active from the reset, and a failed sidecar start is shown as an error.
 
 ## What is new in 0.6.2
 

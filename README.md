@@ -7,12 +7,12 @@
 [English version](README.en.md)
 
 [![Release](https://img.shields.io/github/v/release/roma1231jjj-cpu/Nexus-mixer?style=flat-square&label=release&color=8b5cf6)](https://github.com/roma1231jjj-cpu/Nexus-mixer/releases/latest)
-[![Tests](https://img.shields.io/badge/tests-166%20passed-2ea043?style=flat-square)](#тесты)
+[![Tests](https://img.shields.io/badge/tests-184%20passed-2ea043?style=flat-square)](#тесты)
 [![Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-4b5563?style=flat-square)](#установка)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × АутSquad** · v0.6.2 · Windows 10/11 x64 · интерфейс на русском и английском
+> **Nexus × АутSquad** · v0.6.3 · Windows 10/11 x64 · интерфейс на русском и английском
 
 Три темы в английском интерфейсе:
 
@@ -75,6 +75,24 @@ WASAPI, VAC, dB, Hz), пути к файлам и имена устройств 
 фейдеры, метры, селекторы устройств и модальные окна.
 
 ---
+
+## Что нового в 0.6.3
+
+- **Аудит-4 закрыт полностью (17 пунктов).** Удаление источника не прячет
+  последний активный канал, undo восстанавливает карту пустых слотов,
+  deviceId шин, cue/phantom/aiPresetId и цвет канала. Частичный полный пресет
+  и сцены с повреждёнными вложенными FX отклоняются до атомарного
+  применения; зажатый momentary mute больше не обходится пресетом, undo или
+  сценой.
+- **Полка пресетов безопасна:** замена под занятым именем требует явного
+  подтверждения, запись идёт во временный файл с атомарной заменой,
+  переименование пишет новый файл до удаления старого, кириллические имена
+  считаются по символам.
+- **Voice AI без гонок и невидимых ошибок:** control-клиент не переключает
+  частоту живого конвертера, офлайн-конверсия идёт на отдельном экземпляре,
+  ручка не перезагружает ту же модель, флаг перегрузки считается от
+  `rtf < 1` и не залипает, прогресс скачивания активен с момента сброса,
+  ошибка старта сайдкара показывается как ошибка.
 
 ## Что нового в 0.6.2
 
