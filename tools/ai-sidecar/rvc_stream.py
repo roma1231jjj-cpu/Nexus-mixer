@@ -341,6 +341,21 @@ class RvcStreamConverter:
             "index": self.index_centroids is not None,
         }
 
+    def _same_model(self, requested: str) -> bool:
+        """Does `requested` refer to the already loaded model?
+
+        The UI passes the library-relative name ('woman_1.onnx') while a load
+        stores the resolved full path in `model_ref`. Comparing the two raw
+        strings used to reload the same model on every pitch-knob turn
+        (audit-4 #4 #7). Files live in one library folder, so the same stem is
+        the same voice.
+        """
+        if self.model_ref is None or self.model is None:
+            return False
+        if requested == self.model_ref:
+            return True
+        return Path(requested).stem == self.model
+
     def _load_index(self, model_path: Path) -> np.ndarray | None:
         candidates = sorted(model_path.parent.glob(f"{model_path.stem}*.index"))
         if candidates:
@@ -367,8 +382,9 @@ class RvcStreamConverter:
 
     def configure(self, params: dict) -> dict:
         changed_model = False
-        if isinstance(params.get("model"), str) and params["model"] and params["model"] != self.model_ref:
-            info = self.load_model(params["model"])
+        requested = params.get("model")
+        if isinstance(requested, str) and requested and not self._same_model(requested):
+            info = self.load_model(requested)
             changed_model = True
             info["changedModel"] = changed_model
         pitch = params.get("pitch")

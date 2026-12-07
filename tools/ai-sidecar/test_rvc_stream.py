@@ -233,6 +233,30 @@ def test_npy_index_loads_without_faiss_index() -> None:
     print(".npy index fallback: OK")
 
 
+def test_knob_change_does_not_reload_same_model() -> None:
+    """Audit-4 #7: the UI sends 'woman_1.onnx' while model_ref holds the full
+    path after a load — the same voice must not reload on every knob turn."""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        converter, _adapter = make_converter(tmpdir)
+        loads: list[str] = []
+
+        def fake_load(ref: str, progress=None):  # type: ignore[no-untyped-def]
+            loads.append(ref)
+            return {"model": Path(ref).stem, "modelRate": 40_000, "index": False}
+
+        converter.load_model = fake_load  # type: ignore[method-assign]
+
+        converter.configure({"model": "fake.onnx", "pitch": -2})
+        assert loads == [], loads
+        assert converter.f0_up_key == -2
+        assert converter.engine_rate == 16_000
+
+        # A different stem still reloads.
+        converter.configure({"model": "another.onnx"})
+        assert loads == ["another.onnx"], loads
+    print("same-model configure does not reload: OK")
+
+
 def main() -> int:
     test_pitch_and_speaker_reach_realtime_synthesis()
     test_pitch_and_speaker_reach_offline_synthesis()
@@ -242,6 +266,7 @@ def main() -> int:
     test_blend_segments_crossfades()
     test_offline_reports_progress_over_all_windows()
     test_npy_index_loads_without_faiss_index()
+    test_knob_change_does_not_reload_same_model()
     print("rvc_stream unit tests: OK")
     return 0
 

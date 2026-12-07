@@ -516,6 +516,9 @@ impl AiControlClient {
                 "type": "hello",
                 "protocol": PROTOCOL_VERSION,
                 "client": "nexus-mixer-control/0.1",
+                // Control requests never stream audio: the sidecar keeps the
+                // live converter's negotiated rate (audit-4 #6).
+                "role": "control",
                 "sample_rate": sample_rate.max(1),
                 "chunk_frames": chunk_frames,
                 "channels": 1,
@@ -657,8 +660,30 @@ pub fn download_progress_snapshot() -> AiDownloadProgress {
     download_progress_slot().lock().clone()
 }
 
-/// Clear the snapshot before spawning a new download.
+/// True while a model download holds the shared slot: a second preset button
+/// must fail fast instead of competing for the same file (audit-4 #9).
+pub fn is_download_busy() -> bool {
+    let progress = download_progress_slot().lock().clone();
+    progress.active && progress.error.is_none()
+}
+
+/// Mark a new download as running immediately (audit-4 #9): a UI poll that
+/// lands between the reset and the first sidecar progress message must see
+/// "running", not "finished", and parallel preset buttons are blocked by the
+/// same flag.
 pub fn reset_download_progress() {
+    *download_progress_slot().lock() = AiDownloadProgress {
+        active: true,
+        stage: "starting".to_string(),
+        done: 0,
+        total: 0,
+        error: None,
+    };
+}
+
+/// Zero the slot without marking a download (test cleanup).
+#[cfg(test)]
+fn clear_download_progress() {
     *download_progress_slot().lock() = AiDownloadProgress::default();
 }
 
@@ -947,7 +972,7 @@ mod tests {
     fn frames_roundtrip_between_writer_and_reader() {
         let mut buffer = Vec::new();
         write_frame(&mut buffer, KIND_PING, &[]).unwrap();
-        let message = json!({ "type": "hello", "protocol": PROTOCOL_VERSION });
+        let message = json!({ "type": "hello", "protocol": PROTOCOL_VERSION, "role": "control" });
         write_json(&mut buffer, &message).unwrap();
 
         let mut cursor = io::Cursor::new(buffer);
@@ -1050,7 +1075,24 @@ mod tests {
         let progress = download_progress_snapshot();
         assert_eq!(progress.stage, "base");
         assert_eq!(progress.total, 1);
+        clear_download_progress();
+    }
+
+    #[test]
+    fn download_is_running_from_reset_until_finish() {
         reset_download_progress();
+        let progress = download_progress_snapshot();
+        // The very first poll sees an active download, not a finished one.
+        assert!(progress.active);
+        assert_eq!(progress.done, 0);
+        assert!(progress.error.is_none());
+        // A later start is blocked while a download is still running.
+        assert!(is_download_busy());
+        finish_download_progress(Err("нет сети".into()));
+        assert!(!download_progress_snapshot().active);
+        assert!(!is_download_busy());
+        assert_eq!(download_progress_snapshot().error.as_deref(), Some("нет сети"));
+        clear_download_progress();
     }
 
     #[test]

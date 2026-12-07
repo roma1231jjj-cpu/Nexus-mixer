@@ -161,6 +161,11 @@ class Session:
         # block the asyncio event loop (other control connections would stall),
         # while a single thread keeps audio frames strictly in order.
         self._audio_pool = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="nexus-audio")
+        # Control operations (configure/load_model/convert_file) serialize on
+        # this lock: model exchange interleaved with a concurrent control
+        # request used to produce torn state (audit-4 #10). The audio worker
+        # keeps streaming — long control jobs never block it.
+        self._control_lock = asyncio.Lock()
 
     def log(self, message: str) -> None:
         if self.verbose:
@@ -259,10 +264,17 @@ class Session:
             )
             raise ProtocolError(f"unsupported channels: {channels}")
 
-        # The converter must learn the negotiated engine rate, otherwise it
-        # keeps resampling as if everything arrived at its startup default
+        # A control-plane client (model list/load, offline conversion) does
+        # not stream audio: its hello must NOT retune the shared converter,
+        # otherwise the live 44.1 kHz audio path would be resampled as 48 kHz
+        # the moment a control request opens its own socket (audit-4 #6).
+        role = hello.get("role")
+        if role == "control":
+            sample_rate = int(getattr(self.converter, "engine_rate", sample_rate))
+        # The audio converter must learn the negotiated engine rate, otherwise
+        # it keeps resampling as if everything arrived at its startup default
         # (audit-3 #8).
-        if hasattr(self.converter, "configure"):
+        elif hasattr(self.converter, "configure"):
             try:
                 await asyncio.to_thread(self.converter.configure, {"sample_rate": sample_rate})
             except Exception as error:  # noqa: BLE001 - report, keep serving dry
@@ -362,7 +374,8 @@ class Session:
         if hasattr(self.converter, "configure"):
             # OnnxConverter applies model/pitch/index changes to the live stream.
             try:
-                status = await asyncio.to_thread(self.converter.configure, params)
+                async with self._control_lock:
+                    status = await asyncio.to_thread(self.converter.configure, params)
             except Exception as error:  # noqa: BLE001 - report, keep serving dry
                 self.log(f"configure failed: {error!r}")
                 await write_json(writer, {"type": "error", "code": "configure", "message": str(error)})
@@ -417,7 +430,8 @@ class Session:
             await write_json(writer, {"type": "error", "code": "bad_request", "message": "нужен model"})
             return
         try:
-            info = await asyncio.to_thread(engine.load_model, ref, self._progress_emitter(writer))
+            async with self._control_lock:
+                info = await asyncio.to_thread(engine.load_model, ref, self._progress_emitter(writer))
             if hasattr(self.converter, "rtf"):
                 self.converter.rtf = max(0.01, float(engine.rtf() or 1.0))
             await write_json(writer, {"type": "done", **info, "status": engine.status()})
@@ -438,20 +452,43 @@ class Session:
         try:
             configure = message.get("config") or {}
             configure["model"] = configure.get("model") or message.get("model")
-            await asyncio.to_thread(self._prepare_for_file, engine, configure)
-            summary = await asyncio.to_thread(
-                rvc_stream.convert_file, engine, input_path, output_path, self._progress_emitter(writer)
-            )
+            # Dedicated offline instance (audit-4 #10): the long offline job
+            # mutates its own _tail/parameters instead of the shared live
+            # converter. The adapter is shared read-only for synthesis and
+            # every mutation happens under the same control lock.
+            async with self._control_lock:
+                offline = await asyncio.to_thread(self._clone_for_offline, engine, configure)
+                summary = await asyncio.to_thread(
+                    rvc_stream.convert_file, offline, input_path, output_path, self._progress_emitter(writer)
+                )
             await write_json(writer, {"type": "done", **summary})
         except Exception as error:  # noqa: BLE001
             self.log(f"convert_file failed: {error!r}")
             await write_json(writer, {"type": "error", "code": "convert_file", "message": str(error)})
 
     @staticmethod
-    def _prepare_for_file(engine: rvc_stream.RvcStreamConverter, configure: dict) -> None:
-        engine.configure({k: v for k, v in configure.items() if v is not None})
-        if engine.model_ref is None:
+    def _clone_for_offline(engine: rvc_stream.RvcStreamConverter, configure: dict) -> rvc_stream.RvcStreamConverter:
+        offline = rvc_stream.RvcStreamConverter(
+            engine.library,
+            sample_rate=engine.engine_rate,
+            context_s=engine.context_s,
+            quantized=engine.quantized,
+        )
+        offline._adapter = engine._adapter
+        offline.model_ref = engine.model_ref
+        offline.model = engine.model
+        offline.model_rate = engine.model_rate
+        offline.speaker_id = engine.speaker_id
+        offline.f0_up_key = engine.f0_up_key
+        offline.formant = engine.formant
+        offline.index_rate = engine.index_rate
+        offline.index_centroids = engine.index_centroids
+        # Explicit config overrides the live state; an unknown model loads into
+        # the offline instance only, the live stream keeps its voice.
+        offline.configure({k: v for k, v in configure.items() if v is not None})
+        if offline.model_ref is None:
             raise RuntimeError("модель не загружена — передайте config.model")
+        return offline
 
     def _progress_emitter(self, writer: asyncio.StreamWriter) -> Callable[[str, int, int], None]:
         loop = asyncio.get_running_loop()

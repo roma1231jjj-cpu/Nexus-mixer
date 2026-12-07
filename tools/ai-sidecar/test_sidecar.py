@@ -240,10 +240,53 @@ async def onnx_test() -> None:
         await server.wait_closed()
 
 
+async def control_connection_keeps_live_rate_test() -> None:
+    """A control-plane hello must not retune the shared converter (audit-4 #6).
+
+    The live audio path negotiated 44.1 kHz; then a control request opens its
+    own socket offering 48 kHz. The realtime converter must keep 44.1 kHz.
+    """
+    converter = RateLearningConverter(44_100)
+    server, port = await start_session(converter)
+    audio_reader, audio_writer = await asyncio.open_connection("127.0.0.1", port)
+    ctl_reader, ctl_writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        hello = {
+            "type": "hello",
+            "protocol": sidecar.PROTOCOL_VERSION,
+            "client": "self-test",
+            "sample_rate": 44_100,
+            "chunk_frames": 1_920,
+            "channels": 1,
+        }
+        await sidecar.write_json(audio_writer, hello)
+        kind, _ = await sidecar.read_frame(audio_reader)
+        assert kind == sidecar.KIND_JSON
+
+        control = dict(hello, sample_rate=48_000, role="control")
+        await sidecar.write_json(ctl_writer, control)
+        kind, payload = await sidecar.read_frame(ctl_reader)
+        ready = json.loads(payload)
+        assert kind == sidecar.KIND_JSON
+        assert ready["type"] == "ready", ready
+
+        # Still 44.1 kHz: the control client never touched the converter.
+        assert converter.engine_rate == 44_100, converter.engine_rate
+        assert not any(c.get("sample_rate") == 48_000 for c in converter.configured), converter.configured
+        print("sidecar control keeps live rate test: OK")
+    finally:
+        for writer in (audio_writer, ctl_writer):
+            writer.close()
+            await writer.wait_closed()
+        server.close()
+        await server.wait_closed()
+
+
 async def main() -> int:
     await transport_test()
     await handshake_learns_rate_test()
     await concurrent_control_test()
+    await control_connection_keeps_live_rate_test()
     if "--with-onnx" in sys.argv:
         await onnx_test()
     print("sidecar self-test: OK")

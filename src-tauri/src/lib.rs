@@ -501,11 +501,10 @@ fn ai_download_model(
     dir: Option<String>,
     model_ref: String,
 ) -> Result<(), String> {
-    {
-        let progress = engine::ai::download_progress_snapshot();
-        if progress.active && progress.error.is_none() && !progress.stage.is_empty() {
-            // A previous download may have finished; active is only reset on error/new start.
-        }
+    // One shared progress slot: a second preset button must fail fast instead
+    // of racing the running download to the same .part file (audit-4 #9).
+    if engine::ai::is_download_busy() {
+        return Err("Скачивание модели уже идёт — дождитесь завершения".to_string());
     }
     engine::ai::reset_download_progress();
     let host = host.unwrap_or_else(|| DEFAULT_HOST.to_string());
