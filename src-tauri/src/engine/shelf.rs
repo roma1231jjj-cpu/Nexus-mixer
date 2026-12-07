@@ -128,8 +128,25 @@ fn validated(value: &str) -> Result<serde_json::Value, String> {
     Ok(value)
 }
 
-/// Write (or overwrite) a shelf entry. Returns the file stem.
-pub fn save(dir: &std::path::Path, name: &str, payload: &str) -> Result<String, String> {
+/// Atomic file replace: write a sibling temp file, then move it over the
+/// target. A failed/partial write can no longer destroy the previous preset
+/// content (audit-4 #12 and #13).
+fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, bytes).map_err(|e| format!("не записать пресет: {e}"))?;
+    if fs::rename(&tmp, path).is_err() {
+        // Windows refuses a rename onto an existing file: replace explicitly.
+        let _ = fs::remove_file(path);
+        fs::rename(&tmp, path).map_err(|e| format!("не записать пресет: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Write a shelf entry. Returns the file stem. An existing entry is kept
+/// unless `overwrite` is explicitly confirmed (audit-4 #12): the UI asks
+/// before replacing, so same-name or colliding slugs cannot silently destroy
+/// another preset.
+pub fn save(dir: &std::path::Path, name: &str, payload: &str, overwrite: bool) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("пустое имя пресета".to_string());
@@ -138,13 +155,19 @@ pub fn save(dir: &std::path::Path, name: &str, payload: &str) -> Result<String, 
     fs::create_dir_all(dir).map_err(|e| format!("не создать папку полки: {e}"))?;
     let stem = slugify(name);
     let path = dir.join(format!("{stem}.json"));
-    fs::write(&path, payload).map_err(|e| format!("не записать пресет: {e}"))?;
+    if path.exists() && !overwrite {
+        return Err(format!("имя «{name}» уже есть в полке ({stem}.json)"));
+    }
+    atomic_write(&path, payload.as_bytes())?;
     Ok(stem)
 }
 
 fn stem_is_safe(stem: &str) -> Result<(), String> {
+    // Character count, not bytes (audit-4 #14): a 60-character Cyrillic slug
+    // is up to 240 bytes in UTF-8 and used to be rejected by save_ex then
+    // load/rename/delete — a preset that saved but could not load.
     let ok = !stem.is_empty()
-        && stem.len() <= 80
+        && stem.chars().count() <= 80
         && stem
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ' '))
@@ -177,17 +200,19 @@ pub fn rename(dir: &std::path::Path, from: &str, to: &str) -> Result<(), String>
     let payload = load(dir, from)?;
     let mut value = validated(&payload)?;
     value["name"] = serde_json::Value::String(to.to_string());
+    let old_path = dir.join(format!("{from}.json"));
     let next_stem = slugify(to);
     let next_path = dir.join(format!("{next_stem}.json"));
-    if next_path != dir.join(format!("{from}.json")) {
-        if next_path.exists() {
-            return Err("пресет с таким именем уже есть".to_string());
-        }
-        fs::remove_file(dir.join(format!("{from}.json")))
-            .map_err(|e| format!("не убрать старый файл: {e}"))?;
+    if next_path != old_path && next_path.exists() {
+        return Err("пресет с таким именем уже есть".to_string());
     }
-    fs::write(&next_path, serde_json::to_string_pretty(&value).unwrap_or(payload))
-        .map_err(|e| format!("не записать пресет: {e}"))?;
+    // The new file is written before the old one is removed: a failed write
+    // (full disk) must leave the original preset intact (audit-4 #13).
+    let bytes = serde_json::to_string_pretty(&value).unwrap_or(payload.clone());
+    atomic_write(&next_path, bytes.as_bytes())?;
+    if next_path != old_path {
+        fs::remove_file(&old_path).map_err(|e| format!("не убрать старый файл: {e}"))?;
+    }
     Ok(())
 }
 
@@ -233,7 +258,7 @@ mod tests {
     #[test]
     fn save_list_load_roundtrip() {
         let dir = TempDir::new("roundtrip");
-        let stem = save(&dir.0, "Мой микс", PAYLOAD).unwrap();
+        let stem = save(&dir.0, "Мой микс", PAYLOAD, false).unwrap();
         assert_eq!(stem, "Мой-микс");
         let entries = list(&dir.0);
         assert_eq!(entries.len(), 1);
@@ -246,7 +271,7 @@ mod tests {
     #[test]
     fn rename_moves_the_file_and_rewrites_the_name() {
         let dir = TempDir::new("rename");
-        let stem = save(&dir.0, "Старое имя", PAYLOAD).unwrap();
+        let stem = save(&dir.0, "Старое имя", PAYLOAD, false).unwrap();
         rename(&dir.0, &stem, "Новое имя").unwrap();
         let entries = list(&dir.0);
         assert_eq!(entries.len(), 1);
@@ -258,8 +283,8 @@ mod tests {
     #[test]
     fn rename_onto_existing_name_is_rejected() {
         let dir = TempDir::new("clash");
-        let a = save(&dir.0, "Один", PAYLOAD).unwrap();
-        save(&dir.0, "Два", PAYLOAD).unwrap();
+        let a = save(&dir.0, "Один", PAYLOAD, false).unwrap();
+        save(&dir.0, "Два", PAYLOAD, false).unwrap();
         assert!(rename(&dir.0, &a, "Два").is_err());
         assert!(load(&dir.0, &a).is_ok());
     }
@@ -267,8 +292,8 @@ mod tests {
     #[test]
     fn delete_removes_exactly_one_entry() {
         let dir = TempDir::new("delete");
-        let stem = save(&dir.0, "Временный", PAYLOAD).unwrap();
-        save(&dir.0, "Остаётся", &PAYLOAD.replace("Мой микс", "Остаётся")).unwrap();
+        let stem = save(&dir.0, "Временный", PAYLOAD, false).unwrap();
+        save(&dir.0, "Остаётся", &PAYLOAD.replace("Мой микс", "Остаётся"), false).unwrap();
         delete(&dir.0, &stem).unwrap();
         let entries = list(&dir.0);
         assert_eq!(entries.len(), 1);
@@ -280,8 +305,47 @@ mod tests {
         let dir = TempDir::new("traversal");
         assert!(load(&dir.0, "..\\evil").is_err());
         assert!(load(&dir.0, ".hidden").is_err());
-        assert!(save(&dir.0, "ok", "not json at all").is_err());
-        assert!(save(&dir.0, "   ", PAYLOAD).is_err());
+        assert!(save(&dir.0, "ok", "not json at all", false).is_err());
+        assert!(save(&dir.0, "   ", PAYLOAD, false).is_err());
         assert!(list(&dir.0).is_empty());
+    }
+
+    #[test]
+    fn save_refuses_to_replace_without_confirmation() {
+        let dir = TempDir::new("overwrite");
+        save(&dir.0, "Один", PAYLOAD, false).unwrap();
+        let other = PAYLOAD.replace("Мой микс", "Другой");
+        assert!(save(&dir.0, "Один", &other, false).is_err());
+        // Same slug from different names is protected too.
+        assert!(save(&dir.0, "Один-", &other, false).is_err());
+        let first = load(&dir.0, "Один").unwrap();
+        assert!(first.contains("Мой микс"));
+        // Explicit confirmation replaces atomically.
+        save(&dir.0, "Один", &other, true).unwrap();
+        assert!(load(&dir.0, "Один").unwrap().contains("Другой"));
+    }
+
+    #[test]
+    fn rename_failure_keeps_the_original_file() {
+        let dir = TempDir::new("rename-fail");
+        let stem = save(&dir.0, "Живой", PAYLOAD, false).unwrap();
+        // Rename onto an existing name is rejected and leaves both files.
+        save(&dir.0, "Второй", PAYLOAD, false).unwrap();
+        assert!(rename(&dir.0, &stem, "Второй").is_err());
+        assert!(load(&dir.0, &stem).is_ok());
+        assert!(load(&dir.0, "Второй").is_ok());
+    }
+
+    #[test]
+    fn long_cyrillic_slug_survives_the_full_cycle() {
+        let dir = TempDir::new("cyrillic");
+        let name = "Очень длинное русское имя пресета с тракт"
+            .repeat(4);
+        let stem = save(&dir.0, &name, PAYLOAD, false).unwrap();
+        assert_eq!(stem.chars().count(), 60);
+        assert!(load(&dir.0, &stem).is_ok());
+        rename(&dir.0, &stem, "Новое_long").unwrap();
+        let entries = list(&dir.0);
+        assert!(entries.iter().any(|e| e.name == "Новое_long"));
     }
 }

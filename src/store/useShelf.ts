@@ -19,7 +19,11 @@ interface ShelfState {
   dir: string
   /** Empty in the browser build (no Tauri), filled by `refresh()`. */
   refresh: () => Promise<void>
-  save: (name: string, payload: string) => Promise<{ ok: boolean; error: string | null }>
+  save: (
+    name: string,
+    payload: string,
+    overwrite?: boolean,
+  ) => Promise<{ ok: boolean; error: string | null }>
   load: (stem: string) => Promise<{ ok: boolean; payload: string | null; error: string | null }>
   rename: (stem: string, name: string) => Promise<{ ok: boolean; error: string | null }>
   remove: (stem: string) => Promise<{ ok: boolean; error: string | null }>
@@ -37,8 +41,8 @@ export const useShelf = create<ShelfState>((set) => ({
       dir: dir.ok && typeof dir.value === 'string' ? dir.value : '',
     })
   },
-  save: async (name, payload) => {
-    const result = await engineBridge.callResult<string>('shelf_save', { name, payload })
+  save: async (name, payload, overwrite = false) => {
+    const result = await engineBridge.callResult<string>('shelf_save', { name, payload, overwrite })
     if (!result.ok) return { ok: false, error: result.error }
     await useShelf.getState().refresh()
     return { ok: true, error: null }

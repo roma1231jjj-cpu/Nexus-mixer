@@ -102,6 +102,7 @@ export const settings: Settings = {
   'settings.shelfDir': 'Shelf folder: {dir}',
   'settings.shelfConfirm': 'Replace the current mix with preset "{name}"?',
   'settings.shelfDeleteConfirm': 'Delete preset "{name}" from the shelf?',
+  'settings.shelfOverwrite': 'The name "{name}" is already taken by another preset. Overwrite it?',
   'settings.shelfPromptRename': 'New preset name',
   'settings.resetConfirm': 'Reset all channels, presets and macros to factory defaults?',
   'settings.resetDone': 'Settings reset',

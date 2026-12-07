@@ -27,17 +27,28 @@ export function PresetShelf() {
 
   if (!engineBridge.available) return <p className="s-hint">{t('settings.shelfDesktopOnly')}</p>
 
+  /** One save attempt; the caller decides what an "already taken" error means. */
+  const saveOnce = async (entryName: string, payload: string, overwrite: boolean) => {
+    const result = await useShelf.getState().save(entryName, payload, overwrite)
+    if (result.ok) return true
+    // A same name or a different name with the same slug must not silently
+    // destroy the previous preset (audit-4 #12): ask before replacing.
+    if (/уже есть в полке/.test(result.error ?? '')) {
+      if (!window.confirm(t('settings.shelfOverwrite', { name: entryName }))) return false
+      return await saveOnce(entryName, payload, true)
+    }
+    notify(result.error ?? t('ai.opFailedGeneric'))
+    return false
+  }
+
   const save = async () => {
     const trimmed = name.trim()
     if (!trimmed || busy) return
     setBusy(true)
     const payload = JSON.stringify(exportFullPreset(trimmed, note.trim() || undefined))
-    const result = await useShelf.getState().save(trimmed, payload)
+    const saved = await saveOnce(trimmed, payload, false)
     setBusy(false)
-    if (!result.ok) {
-      notify(result.error ?? t('ai.opFailedGeneric'))
-      return
-    }
+    if (!saved) return
     setName('')
     setNote('')
     notify(t('settings.shelfSaved', { name: trimmed }))
@@ -107,11 +118,9 @@ export function PresetShelf() {
       if (!file) return
       try {
         const parsed = validateFullPreset(JSON.parse(await file.text()))
-        const result = await useShelf.getState().save(parsed.name, JSON.stringify(parsed))
-        if (!result.ok) {
-          notify(result.error ?? t('ai.opFailedGeneric'))
-          return
-        }
+        const payload = JSON.stringify(parsed)
+        const stored = await saveOnce(parsed.name, payload, false)
+        if (!stored) return
         notify(t('settings.shelfStored', { name: parsed.name }))
       } catch {
         notify(t('settings.badPreset'))

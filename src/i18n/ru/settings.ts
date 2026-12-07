@@ -100,6 +100,7 @@ export const settings = {
   'settings.shelfDir': 'Папка полки: {dir}',
   'settings.shelfConfirm': 'Заменить текущий микс пресетом «{name}»?',
   'settings.shelfDeleteConfirm': 'Удалить пресет «{name}» с полки?',
+  'settings.shelfOverwrite': 'Имя «{name}» уже занято другим пресетом. Перезаписать его?',
   'settings.shelfPromptRename': 'Новое имя пресета',
   'settings.resetConfirm': 'Сбросить все каналы, пресеты и макросы к заводским настройкам?',
   'settings.resetDone': 'Настройки сброшены',

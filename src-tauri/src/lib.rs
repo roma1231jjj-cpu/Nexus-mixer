@@ -605,8 +605,13 @@ fn shelf_list() -> Vec<engine::shelf::ShelfEntry> {
 
 /// Save the current mix under a display name; returns the file stem.
 #[tauri::command]
-fn shelf_save(name: String, payload: String) -> Result<String, String> {
-    engine::shelf::save(&engine::shelf::presets_dir(), &name, &payload)
+fn shelf_save(name: String, payload: String, overwrite: Option<bool>) -> Result<String, String> {
+    engine::shelf::save(
+        &engine::shelf::presets_dir(),
+        &name,
+        &payload,
+        overwrite.unwrap_or(false),
+    )
 }
 
 /// Raw full-preset JSON of one shelf entry (the UI validates before applying).
