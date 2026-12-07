@@ -111,3 +111,48 @@ describe('full preset deep validation (audit-3 #3)', () => {
     expect((validated.state.strips as Record<string, Record<string, unknown>>).hw2.deviceId).toBe('')
   })
 })
+
+describe('full preset completeness (audit-4 #3 and #4)', () => {
+  const baseFile = (): Record<string, unknown> => JSON.parse(JSON.stringify(exportFullPreset('test')))
+
+  it('keeps bus output devices through export → import (audit-4 #3)', () => {
+    state().setBus('A1', { deviceId: 'out:test' })
+    const file = baseFile()
+    state().setBus('A1', { deviceId: '' })
+    applyFullPreset(validateFullPreset(file))
+    expect(state().buses.A1.deviceId).toBe('out:test')
+  })
+
+  it('rejects a preset whose strips or buses are incomplete (audit-4 #4)', () => {
+    const noStrips = baseFile()
+    ;(noStrips.state as Record<string, unknown>).strips = {}
+    expect(() => validateFullPreset(noStrips)).toThrow(/hw1/)
+
+    const noBuses = baseFile()
+    ;(noBuses.state as Record<string, unknown>).buses = {}
+    expect(() => validateFullPreset(noBuses)).toThrow(/A1/)
+
+    const missing = baseFile()
+    const strips = (missing.state as Record<string, unknown>).strips as Record<string, unknown>
+    delete strips.hw3
+    expect(() => validateFullPreset(missing)).toThrow(/hw3/)
+
+    // A half-applied import must not touch the working state.
+    state().setStrip('hw2', { gainDb: -4 })
+    expect(() => applyFullPreset(missing as never)).toThrow()
+    expect(state().strips.hw2.gainDb).toBe(-4)
+  })
+
+  it('rejects a partial top-level AI block (audit-4 #4)', () => {
+    const file = baseFile()
+    ;(file.state as Record<string, unknown>).ai = { enabled: true }
+    expect(() => validateFullPreset(file)).toThrow(/state\.ai/)
+
+    // The complete AI block keeps passing.
+    const full = baseFile()
+    const ai = (full.state as Record<string, unknown>).ai as Record<string, unknown>
+    ai.pitch = -2
+    const validated = validateFullPreset(full)
+    expect((validated.state.ai as Record<string, unknown>).pitch).toBe(-2)
+  })
+})

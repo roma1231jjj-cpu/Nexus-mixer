@@ -221,9 +221,36 @@ function validateRouting(value: unknown, what: string): Record<string, unknown> 
   return out
 }
 
+const AI_FIELDS = [
+  'enabled',
+  'mode',
+  'source',
+  'local',
+  'robot',
+  'modelId',
+  'pitch',
+  'indexRate',
+  'formant',
+  'chunkMs',
+  'extraContext',
+  'crossfadeMs',
+  'gpuIndex',
+  'denoise',
+  'mix',
+  'gateDb',
+] as const
+
+/** Applies a complete AI block (audit-4 #4): every field must be present — a
+ * partial object would otherwise replace the whole AI settings and lose the
+ * rest. Preset-level AI stays partial via the same validator. */
+function requireCompleteAi(ai: Record<string, unknown>, what: string): void {
+  const missing = AI_FIELDS.filter((field) => ai[field] === undefined)
+  if (missing.length > 0) bad(`${what}: нет полей ${missing.join(', ')}`)
+}
+
 function validateAi(value: unknown, what: string): Record<string, unknown> {
-  // Partial validation: the top-level AI block is complete, but presets carry
-  // only the fields they override. Present fields are checked strictly.
+  // Partial validation: the top-level call site re-checks completeness, but
+  // presets carry only the fields they override. Present fields are checked strictly.
   const ai = obj(value, what)
   const out: Record<string, unknown> = {}
   if (ai.enabled !== undefined) out.enabled = bool(ai.enabled, `${what}.enabled`)
@@ -349,6 +376,12 @@ export function validateFullPreset(value: unknown): FullPresetFile {
   const state = obj(file.state, 'state')
 
   const stripsIn = obj(state.strips, 'state.strips')
+  // The full-preset contract (audit-4 #4): every channel must be present.
+  // A file with strips: {} would otherwise pass validation and wipe hw1
+  // (and the rest) from the store in one atomic write.
+  for (const id of STRIP_ORDER) {
+    if (stripsIn[id] === undefined) bad(`в пресете нет канала ${id}`)
+  }
   const strips: Record<string, unknown> = {}
   for (const id of STRIP_ORDER) {
     const raw = stripsIn[id]
@@ -379,6 +412,10 @@ export function validateFullPreset(value: unknown): FullPresetFile {
   }
 
   const busesIn = obj(state.buses, 'state.buses')
+  // Same contract for buses (audit-4 #4).
+  for (const id of BUS_ORDER) {
+    if (busesIn[id] === undefined) bad(`в пресете нет шины ${id}`)
+  }
   const buses: Record<string, unknown> = {}
   for (const id of BUS_ORDER) {
     const raw = busesIn[id]
@@ -388,6 +425,10 @@ export function validateFullPreset(value: unknown): FullPresetFile {
       id,
       kind: oneOf(optional(bus.kind, (v) => oneOf(v, `buses.${id}.kind`, ['physical', 'virtual'] as const), 'physical' as const), `buses.${id}.kind`, ['physical', 'virtual'] as const),
       name: str(bus.name, `buses.${id}.name`),
+      // The output device is part of the full restore (audit-4 #3): the old
+      // validator dropped it, so importing your own preset erased every
+      // hardware output binding.
+      deviceId: optional(bus.deviceId, (v) => str(v, `buses.${id}.deviceId`), ''),
       color: str(bus.color, `buses.${id}.color`),
       gainDb: num(bus.gainDb, `buses.${id}.gainDb`, -60, 12),
       mute: bool(bus.mute, `buses.${id}.mute`),
@@ -435,7 +476,11 @@ export function validateFullPreset(value: unknown): FullPresetFile {
       buses,
       engine: optional(state.engine, (v) => validateEngine(v, 'state.engine'), undefined),
       recorder: optional(state.recorder, (v) => validateRecorder(v, 'state.recorder'), undefined),
-      ai: optional(state.ai, (v) => validateAi(v, 'state.ai'), undefined),
+      ai: optional(state.ai, (v) => {
+        const ai = validateAi(v, 'state.ai')
+        requireCompleteAi(ai, 'state.ai')
+        return ai
+      }, undefined),
       macros: optional(state.macros, (v) => validateMacros(v, 'state.macros'), undefined),
       vcaGroups: optional(state.vcaGroups, (v) => validateVcaGroups(v, 'state.vcaGroups'), undefined),
       presets: optional(state.presets, (v) => validatePresets(v, 'state.presets'), undefined),
