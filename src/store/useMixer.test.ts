@@ -552,3 +552,87 @@ describe('undo snapshot completeness (audit-4 #2 and #16)', () => {
     expect(state().strips.hw2.color).toBe(before.strips.hw2.color)
   })
 })
+
+describe('bulk state replacement vs held momentary mute (audit-4 #5)', () => {
+  it('a full preset cannot unmute the microphone while its mute key is held', async () => {
+    const id = addMomentaryMute('hw1')
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    const { exportFullPreset, applyFullPreset } = await import('../lib/fullPreset')
+    // The preset says "channel open": a held mute must win over the file.
+    const file = JSON.parse(JSON.stringify(exportFullPreset('Открытый канал')))
+    const strips = file.state.strips as Record<string, Record<string, unknown>>
+    strips.hw1.mute = false
+    applyFullPreset(file)
+    expect(state().strips.hw1.mute).toBe(true)
+
+    // The key is still physically held: release restores the baseline.
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+
+  it('an undo applied by the integration keeps a held mute', async () => {
+    const { applyMixerSnapshot } = await import('../lib/undoRedo')
+    const id = addMomentaryMute('hw1')
+    const before = captureMixer(state())
+
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    // The undo integration re-asserts held macros after the restore.
+    applyMixerSnapshot(before, useMixer.getState())
+    state().reassertMomentary()
+    expect(state().strips.hw1.mute).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+  })
+
+  it('a scene import keeps a held mute and the preset re-asserts the AI hold', async () => {
+    const { applySnapshot } = await import('../lib/sceneSnapshot')
+    const { applyMixerSnapshot } = await import('../lib/undoRedo')
+    const s = state()
+    const sceneCtx = {
+      setStrip: s.setStrip as never,
+      setStripFx: s.setStripFx as never,
+      setBus: s.setBus as never,
+      setBusFx: s.setBusFx as never,
+      setBusEqBand: s.setBusEqBand as never,
+      setStripEqBand: s.setStripEqBand as never,
+      toggleRoute: s.toggleRoute as never,
+      setRoute: s.setRoute as never,
+      setMasterEqBand: s.setMasterEqBand as never,
+      setMasterEqEnabled: s.setMasterEqEnabled as never,
+      setMasterGainDb: s.setMasterGainDb as never,
+      setVcaGroups: s.setVcaGroups as never,
+      setEngine: s.setEngine as never,
+      setAi: s.setAi as never,
+      panic: { latched: () => s.isPanicLatched(), discard: s.discardPanicLatch },
+    }
+    const snap = captureSnapshot('чистая сцена', s as never)
+    expect(snap.strips.hw1.mute).toBe(false)
+
+    const id = addMomentaryMute('hw1')
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(true)
+
+    applySnapshot(snap, sceneCtx as never)
+    state().reassertMomentary()
+    expect(state().strips.hw1.mute).toBe(true)
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.mute).toBe(false)
+
+    // A held AI macro survives an undo as well: enabled stays on.
+    state().addMacro()
+    const aiId = state().macros[state().macros.length - 1].id
+    state().updateMacro(aiId, { momentary: true, label: 'AI', action: { type: 'ai' } })
+    state().pressMacro(aiId, 'keyboard')
+    expect(state().ai.enabled).toBe(true)
+    const currently = captureMixer(state())
+    currently.ai = { ...currently.ai!, enabled: false }
+    applyMixerSnapshot(currently, useMixer.getState())
+    state().reassertMomentary()
+    expect(state().ai.enabled).toBe(true)
+  })
+})

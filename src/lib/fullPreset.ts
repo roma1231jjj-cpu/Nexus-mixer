@@ -499,4 +499,7 @@ export function applyFullPreset(file: FullPresetFile): void {
   // them (same rule as scene import).
   s.discardPanicLatch()
   s.applyMixerPatch(validated.state as never)
+  // A held momentary macro keeps owning its fields: the preset must not
+  // unmute the microphone while its mute key is down (audit-4 #5).
+  s.reassertMomentary()
 }

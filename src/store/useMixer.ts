@@ -90,6 +90,11 @@ interface MixerActions {
   setVacantSlots: (slots: StripId[]) => void
   /** Atomic bulk apply for full-preset import: one set(), one history entry. */
   applyMixerPatch: (patch: Record<string, unknown>) => void
+  /** Re-apply the effects of every held momentary macro after a bulk state
+   * replacement (full preset, scene import, undo): a held physical button
+   * keeps owning its fields, a preset must not open the mic under a held
+   * mute (audit-4 #5). */
+  reassertMomentary: () => void
   /** True while PANIC owns every mute (a scene must break this latch). */
   isPanicLatched: () => boolean
   /** Drop the PANIC latch WITHOUT restoring the pre-panic mutes (a scene brings its own). */
@@ -1019,6 +1024,46 @@ export const useMixer = create<MixerStore>()(
       discardPanicLatch: () => {
         panicSnapshot = null
         storePanicSnapshot(null)
+      },
+
+      reassertMomentary: () => {
+        const held = [...momentarySnapshots.values()]
+        if (held.length === 0) return
+        const state = get()
+        let strips = state.strips
+        let ai = state.ai
+        for (const snap of held) {
+          const action = snap.action
+          if (action.type === 'mute' && action.target) {
+            strips = {
+              ...strips,
+              [action.target]: { ...strips[action.target], mute: true },
+            }
+          } else if (action.type === 'panic') {
+            strips = Object.fromEntries(
+              Object.entries(strips).map(([key, strip]) => [key, { ...strip, mute: true }]),
+            ) as Record<StripId, Strip>
+          } else if (action.type === 'ai') {
+            ai = { ...ai, enabled: true }
+          } else if (action.type === 'gain' && action.target && typeof action.value === 'number') {
+            strips = {
+              ...strips,
+              [action.target]: { ...strips[action.target], gainDb: action.value },
+            }
+          } else if (action.type === 'route' && action.target && action.bus) {
+            strips = {
+              ...strips,
+              [action.target]: {
+                ...strips[action.target],
+                routing: {
+                  ...strips[action.target].routing,
+                  [action.bus]: { ...strips[action.target].routing[action.bus], on: true },
+                },
+              },
+            }
+          }
+        }
+        set({ strips, ai })
       },
     }),
     {

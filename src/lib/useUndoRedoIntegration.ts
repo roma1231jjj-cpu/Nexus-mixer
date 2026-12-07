@@ -105,6 +105,9 @@ export function useUndoRedoIntegration() {
     applyingRef.current = true
     try {
       applyMixerSnapshot(snapshot, useMixer.getState())
+      // Same rule as scenes and full presets: a held momentary mute owns its
+      // field even over an undo (audit-4 #5).
+      useMixer.getState().reassertMomentary()
     } finally {
       fingerprintRef.current = mixerFingerprint(useMixer.getState())
       applyingRef.current = false

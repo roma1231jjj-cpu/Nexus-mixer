@@ -59,6 +59,9 @@ export function ScenePanel() {
         discard: () => useMixer.getState().discardPanicLatch(),
       },
     })
+    // A held momentary macro keeps owning its fields over the scene's values
+    // (audit-4 #5): the scene must not open the mic under a held mute.
+    useMixer.getState().reassertMomentary()
     // Visible confirmation: the console breathes once when a scene lands.
     const board = document.querySelector('.board')
     if (board instanceof HTMLElement) {
