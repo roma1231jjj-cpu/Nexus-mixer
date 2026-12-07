@@ -344,7 +344,9 @@ The local DSP engine runs without internet, Python or ONNX models:
 
 Plus the **PITCH / FORMANT / MIX** knobs, a source picker and the
 **OFF / DSP / AI / HYBRID** modes. Real RVC models still go through the local Python
-sidecar — it is optional for the built-in voices.
+sidecar — it is optional for the built-in voices, and the single portable `.exe`
+does not carry its files: you need the installer, the portable archive as a whole
+and your own Python environment (`tools/ai-sidecar/requirements.txt`).
 
 ### Updates
 
@@ -379,6 +381,12 @@ and are grouped by version.
 | Installer | `Nexus-Mixer_0.5.10_x64-setup.exe` | regular install |
 | Single portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | run without installing |
 | Portable archive | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
+
+> **Voice AI is not a single file.** The standalone portable `.exe` does not
+> include the sidecar Python scripts: for the RVC voice changer you need either
+> the installer or the whole portable archive, plus your own Python environment
+> (`tools/ai-sidecar/requirements.txt`). The mixer, DSP effects and built-in
+> voice presets work everywhere without Python.
 
 Inside the project the artifacts go to `release/vX.Y.Z/` and never mix with working
 files. The layout is described in [release/README.md](release/README.md).

@@ -377,7 +377,9 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 
 Плюс ручки **PITCH / FORMANT / MIX**, выбор источника и режимы **OFF / DSP / AI / HYBRID**.
 Для настоящих RVC-моделей остаётся локальный Python-sidecar — он не обязателен для
-встроенных голосов.
+встроенных голосов, а одиночный portable `.exe` не несёт его файлов: нужен
+установщик, portable-архив целиком и своё окружение Python
+(`tools/ai-sidecar/requirements.txt`).
 
 ### Обновление
 
@@ -412,6 +414,12 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 | Установщик | `Nexus-Mixer_0.5.10_x64-setup.exe` | обычная установка |
 | Одиночный portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | запуск без установки |
 | Portable-архив | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
+
+> **Voice AI — не одним файлом.** Одиночный portable `.exe` не содержит
+> Python-скриптов sidecar: для RVC-войсчейнджера нужен либо установщик,
+> либо portable-архив целиком, плюс собственное окружение Python
+> (`tools/ai-sidecar/requirements.txt`). Микшер, DSP-эффекты и встроенные
+> голосовые пресеты работают везде и без Python.
 
 Внутри проекта артефакты складываются в `release/vX.Y.Z/` и не смешиваются с
 рабочими файлами. Структура описана в [release/README.md](release/README.md).
