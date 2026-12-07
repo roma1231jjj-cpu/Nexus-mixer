@@ -491,3 +491,64 @@ describe('removing a source keeps the trailing channel visible (audit-4 #1)', ()
     expect(state().strips.aux.deviceId).toBe('')
   })
 })
+
+describe('undo snapshot completeness (audit-4 #2 and #16)', () => {
+  const apply = async (): Promise<(typeof import('../lib/undoRedo'))['applyMixerSnapshot']> =>
+    (await import('../lib/undoRedo')).applyMixerSnapshot
+
+  it('remove → undo → add keeps the restored channel; redo re-opens the hole', async () => {
+    const applyMixerSnapshot = await apply()
+    state().setStrip('hw2', { deviceId: 'in:line' })
+    state().setStrip('hw3', { deviceId: 'in:mic-usb' })
+    const before = captureMixer(state())
+
+    state().removeSource('hw2')
+    expect(state().vacantSlots).toContain('hw2')
+    const afterRemoval = captureMixer(state())
+
+    applyMixerSnapshot(before, useMixer.getState())
+    expect(state().vacantSlots).not.toContain('hw2')
+    expect(state().strips.hw2.deviceId).toBe('in:line')
+    expect(state().strips.hw2.deviceId).not.toBe('')
+
+    // The next source must go to a fresh slot, not overwrite hw2 back.
+    const refilled = state().addSource('in:aux-out', 'Новый')
+    expect(refilled).not.toBe('hw2')
+    expect(state().strips.hw2.deviceId).toBe('in:line')
+
+    // Redo of the removal: hw2 is a blank hole again, not a live channel.
+    applyMixerSnapshot(afterRemoval, useMixer.getState())
+    expect(state().vacantSlots).toContain('hw2')
+    expect(state().strips.hw2.deviceId).toBe('')
+  })
+
+  it('an undo restores the output device of a bus (audit-4 #16)', async () => {
+    const applyMixerSnapshot = await apply()
+    state().setBus('A1', { deviceId: 'out:one' })
+    const before = captureMixer(state())
+    expect(before.buses.A1.deviceId).toBe('out:one')
+
+    state().setBus('A1', { deviceId: 'out:two' })
+    expect(state().buses.A1.deviceId).toBe('out:two')
+
+    applyMixerSnapshot(before, useMixer.getState())
+    expect(state().buses.A1.deviceId).toBe('out:one')
+  })
+
+  it('an undo restores cue, phantom, aiPresetId and color of a strip', async () => {
+    const applyMixerSnapshot = await apply()
+    const before = captureMixer(state())
+
+    state().setStrip('hw2', {
+      cue: true,
+      phantom: true,
+      aiPresetId: 'preset-x',
+      color: '#112233',
+    })
+    applyMixerSnapshot(before, useMixer.getState())
+    expect(state().strips.hw2.cue).toBe(false)
+    expect(state().strips.hw2.phantom).toBe(false)
+    expect(state().strips.hw2.aiPresetId).toBeNull()
+    expect(state().strips.hw2.color).toBe(before.strips.hw2.color)
+  })
+})

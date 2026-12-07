@@ -33,6 +33,7 @@ const TRACKED_KEYS = [
   'macros',
   'presets',
   'sourceCount',
+  'vacantSlots',
 ] as const
 
 function trackedRefsChanged(next: unknown, previous: unknown): boolean {

@@ -19,6 +19,7 @@ import type {
   RecorderSettings,
   Strip,
   StripFx,
+  StripId,
   VcaGroup,
 } from '../types'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
@@ -28,6 +29,7 @@ export interface StripSnapshot {
   name: string
   /** Endpoint binding: undo of a removal must bring the device back. */
   deviceId: string
+  color: string
   gainDb: number
   pan: number
   mute: boolean
@@ -35,11 +37,16 @@ export interface StripSnapshot {
   mono: boolean
   phase: boolean
   voiceTiltDb: number
+  cue: boolean
+  phantom: boolean
+  aiPresetId: string | null
   fx: StripFx
   routing: Record<string, { on: boolean; levelDb: number }>
 }
 
 export interface BusSnapshot {
+  /** Endpoint binding (audit-4 #16): undo must restore the output device. */
+  deviceId: string
   gainDb: number
   mute: boolean
   mono: boolean
@@ -66,6 +73,9 @@ export interface MixerSnapshotState {
    * source back into view, not just restore its (hidden) strip config.
    */
   sourceCount?: number
+  /** Blank holes left by source removals (audit-4 #2): undo of a removal
+   * must clear them, otherwise the next add overwrites the restored channel. */
+  vacantSlots?: StripId[]
 }
 
 /** Kept as an alias so existing imports keep working. */
@@ -91,6 +101,7 @@ type MixerSource = {
   macros?: Macro[]
   presets?: Preset[]
   sourceCount?: number
+  vacantSlots?: readonly StripId[]
 }
 
 export function captureMixer(state: MixerSource): MixerSnapshotState {
@@ -101,13 +112,17 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     strips[id] = {
       name: strip.name,
       deviceId: strip.deviceId,
+      color: strip.color,
       gainDb: strip.gainDb,
       pan: strip.pan,
       mute: strip.mute,
       solo: strip.solo,
+      cue: strip.cue,
       mono: strip.mono,
       phase: strip.phase,
+      phantom: strip.phantom,
       voiceTiltDb: strip.voiceTiltDb,
+      aiPresetId: strip.aiPresetId,
       fx: structuredClone(strip.fx) as StripFx,
       routing: structuredClone(strip.routing) as StripSnapshot['routing'],
     }
@@ -117,6 +132,7 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     const bus = state.buses[id]
     if (!bus) continue
     buses[id] = {
+      deviceId: bus.deviceId,
       gainDb: bus.gainDb,
       mute: bus.mute,
       mono: bus.mono,
@@ -137,6 +153,7 @@ export function captureMixer(state: MixerSource): MixerSnapshotState {
     ...(state.macros ? { macros: structuredClone(state.macros) } : {}),
     ...(state.presets ? { presets: structuredClone(state.presets) } : {}),
     ...(typeof state.sourceCount === 'number' ? { sourceCount: state.sourceCount } : {}),
+    ...(Array.isArray(state.vacantSlots) ? { vacantSlots: [...state.vacantSlots] } : {}),
   }
 }
 
@@ -151,13 +168,17 @@ export function applyMixerSnapshot(snapshot: MixerSnapshotState, state: MixerSto
     state.setStrip(stripId, {
       name: data.name,
       deviceId: data.deviceId,
+      color: data.color,
       gainDb: data.gainDb,
       pan: data.pan,
       mute: data.mute,
       solo: data.solo,
       mono: data.mono,
       phase: data.phase,
+      cue: data.cue,
+      phantom: data.phantom,
       voiceTiltDb: data.voiceTiltDb,
+      aiPresetId: data.aiPresetId,
     })
     state.setStripFx(stripId, structuredClone(data.fx) as never)
     for (const [busId, route] of Object.entries(data.routing)) {
@@ -170,6 +191,7 @@ export function applyMixerSnapshot(snapshot: MixerSnapshotState, state: MixerSto
   for (const [id, data] of Object.entries(snapshot.buses)) {
     const busId = id as Parameters<typeof state.setBus>[0]
     state.setBus(busId, {
+      deviceId: data.deviceId,
       gainDb: data.gainDb,
       mute: data.mute,
       mono: data.mono,
@@ -190,6 +212,9 @@ export function applyMixerSnapshot(snapshot: MixerSnapshotState, state: MixerSto
   if (snapshot.presets) state.setPresets(structuredClone(snapshot.presets) as never)
   if (typeof snapshot.sourceCount === 'number') {
     state.setSourceCount(snapshot.sourceCount)
+  }
+  if (snapshot.vacantSlots) {
+    state.setVacantSlots([...snapshot.vacantSlots])
   }
 }
 
