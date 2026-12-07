@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { useMixer } from '../store/useMixer'
+import { useMixer, visibleStripIds } from '../store/useMixer'
 import type { StripId } from '../types'
 import { captureSnapshot, validateSceneSnapshot, applySnapshot, type SceneSnapshot } from '../lib/sceneSnapshot'
 import { captureMixer } from '../lib/undoRedo'
@@ -456,5 +456,38 @@ describe('undo snapshot coverage (audit-3 #4)', () => {
     expect(state().strips.hw1.gainDb).toBe(-3)
     expect(state().presets.some((p) => p.name === 'До импорта')).toBe(true)
     expect(state().presets.some((p) => p.name === 'После импорта')).toBe(false)
+  })
+})
+
+describe('removing a source keeps the trailing channel visible (audit-4 #1)', () => {
+  it('does not hide the last active source behind a hole', () => {
+    state().setStrip('hw2', { deviceId: 'dev-2' })
+    state().setStrip('aux', { deviceId: 'dev-aux' })
+    state().removeSource('hw2')
+    expect(state().sourceCount).toBe(4)
+    const visible = visibleStripIds(state().sourceCount, state().vacantSlots)
+    // The old slice(0, sourceCount) dropped aux (the 5th slot) out of view
+    // while its device kept running.
+    expect(visible).toContain('aux')
+    expect(visible).toContain('hw2')
+    expect(state().strips.aux.deviceId).toBe('dev-aux')
+
+    // Refill goes into the hole, not over the trailing channel.
+    const refilled = state().addSource('dev-new')
+    expect(refilled).toBe('hw2')
+    expect(state().strips.hw2.deviceId).toBe('dev-new')
+    expect(state().strips.aux.deviceId).toBe('dev-aux')
+  })
+
+  it('shrinks the window when the trailing slot is removed', () => {
+    state().setStrip('aux', { deviceId: 'dev-aux' })
+    state().removeSource('hw2')
+    state().removeSource('aux')
+    expect(state().sourceCount).toBe(3)
+    const visible = visibleStripIds(state().sourceCount, state().vacantSlots)
+    expect(visible).not.toContain('aux')
+    expect(visible).toContain('hw3')
+    expect(visible).toContain('vaio')
+    expect(state().strips.aux.deviceId).toBe('')
   })
 })

@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react'
 import { X } from '../ui/icons'
-import { useMixer } from '../store/useMixer'
-import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
+import { useMixer, visibleStripIds } from '../store/useMixer'
+import { BUS_ORDER } from '../data/defaults'
 import { FADER_MAX, FADER_MIN, clamp, dbLabel } from '../lib/format'
 import type { BusId, StripId } from '../types'
 import { translate, useLang, useT } from '../i18n'
@@ -67,10 +67,11 @@ export function RoutingMatrix() {
   const strips = useMixer((s) => s.strips)
   const buses = useMixer((s) => s.buses)
   const sourceCount = useMixer((s) => s.sourceCount)
+  const vacantSlots = useMixer((s) => s.vacantSlots)
   const setMatrixOpen = useMixer((s) => s.setMatrixOpen)
   const selectStrip = useMixer((s) => s.selectStrip)
   const matrixRef = useRef<HTMLElement>(null)
-  const visibleStrips = STRIP_ORDER.slice(0, sourceCount)
+  const visibleStrips = visibleStripIds(sourceCount, vacantSlots)
   const closingFx = usePanelClosing()
   const overlayClass = useVeilClass('matrix-overlay')
   const panelClass = usePanelClass('matrix')

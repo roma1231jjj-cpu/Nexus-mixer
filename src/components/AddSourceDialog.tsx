@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Mic, Plus, X } from '../ui/icons'
-import { useMixer } from '../store/useMixer'
+import { useMixer, visibleStripIds } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { STRIP_ORDER } from '../data/defaults'
 import { DeviceSelect } from './controls/DeviceSelect'
@@ -18,11 +18,12 @@ export function AddSourceDialog({ open, onClose }: { open: boolean; onClose: () 
   const [name, setName] = useState('')
   const wasOpen = useRef(false)
 
+  const vacantSlots = useMixer((s) => s.vacantSlots)
   const full = sourceCount >= STRIP_ORDER.length
   const nextNumber = sourceCount + 1
   const availableDevices = useMemo(() => {
     const used = new Set(
-      STRIP_ORDER.slice(0, sourceCount).map((id) => strips[id].deviceId).filter(Boolean),
+      visibleStripIds(sourceCount, vacantSlots).map((id) => strips[id].deviceId).filter(Boolean),
     )
     return devices.filter(
       (device) =>

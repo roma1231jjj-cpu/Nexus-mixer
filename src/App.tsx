@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Plus } from './ui/icons'
 import { TitleBar } from './components/TitleBar'
 import { Toolbar } from './components/Toolbar'
@@ -16,7 +16,7 @@ import { UpdateBanner } from './components/UpdateBanner'
 import { STRIP_ORDER, BUS_ORDER } from './data/defaults'
 import { useEngineBridge } from './lib/useEngineBridge'
 import { MidiLearnProvider } from './lib/midiLearnContext'
-import { useMixer } from './store/useMixer'
+import { useMixer, visibleStripIds } from './store/useMixer'
 import { useUi } from './store/useUi'
 import { useUpdater } from './store/useUpdater'
 import { translate, useT, useLang, LOCALES } from './i18n'
@@ -94,11 +94,11 @@ export default function App() {
   const selectBus = useMixer((s) => s.selectBus)
   const macros = useMixer((s) => s.macros)
   const runMacro = useMixer((s) => s.runMacro)
+  const vacantSlots = useMixer((s) => s.vacantSlots)
+  const visibleStrips = useMemo(() => visibleStripIds(sourceCount, vacantSlots), [sourceCount, vacantSlots])
   const rackOpen = useUi((s) => s.rackOpen)
   const guideOpen = useUi((s) => s.guideOpen)
   const toast = useUi((s) => s.toast)
-  const visibleStrips = STRIP_ORDER.slice(0, sourceCount)
-
   // The rack is docked on wide screens and becomes a drawer below 1460 px.
   // Start with it closed on smaller displays so the console is fully visible.
   useEffect(() => {

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { publishMeterLevels } from '../audio/meterBus'
 import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
 import { t } from '../i18n'
-import { useMixer } from '../store/useMixer'
+import { useMixer, visibleStripIds } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import type { AudioDevice, BusId, StripId } from '../types'
 import { engineBridge, snapshotOf } from './engineBridge'
@@ -89,7 +89,7 @@ function normalizeDevices(devices: AudioDevice[]): void {
 
   let stripsChanged = false
   const strips = { ...state.strips }
-  const visibleStrips = new Set<StripId>(STRIP_ORDER.slice(0, state.sourceCount))
+  const visibleStrips = new Set<StripId>(visibleStripIds(state.sourceCount, state.vacantSlots))
   for (const id of STRIP_ORDER) {
     let strip = strips[id]
     if (!visibleStrips.has(id)) {

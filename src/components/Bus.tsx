@@ -1,7 +1,7 @@
 import { memo, useRef } from 'react'
-import { useMixer, isStripAudible, stripVcaState } from '../store/useMixer'
+import { useMixer, isStripAudible, stripVcaState, visibleStripIds } from '../store/useMixer'
 import { useUi } from '../store/useUi'
-import { BUS_ORDER, STRIP_ORDER } from '../data/defaults'
+import { BUS_ORDER } from '../data/defaults'
 import { useMeter } from '../audio/useMeter'
 import { dbLabel } from '../lib/format'
 import type { BusId, StripId } from '../types'
@@ -35,8 +35,9 @@ export const Bus = memo(function Bus({ id, variant = 'cable' }: { id: BusId; var
   const strips = useMixer((s) => s.strips)
   const devices = useMixer((s) => s.devices)
   const sourceCount = useMixer((s) => s.sourceCount)
+  const vacantSlots = useMixer((s) => s.vacantSlots)
 
-  const visibleStrips = STRIP_ORDER.slice(0, sourceCount)
+  const visibleStrips = visibleStripIds(sourceCount, vacantSlots)
   const sources = activeSources(id, strips, soloActive, vcaGroups, visibleStrips)
   const busIndex = BUS_ORDER.indexOf(id)
   const meter = useMeter(Boolean(bus.deviceId) && !bus.mute && sources.length > 0, busIndex + 20, 'horizontal', {

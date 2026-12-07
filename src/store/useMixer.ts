@@ -513,11 +513,14 @@ export const useMixer = create<MixerStore>()(
         const state = get()
         if (state.sourceCount >= STRIP_ORDER.length) return null
         // Prefer a hole left by removeSource: refilling keeps the console
-        // compact instead of appending past a visible blank slot.
+        // compact instead of appending past a visible blank slot. Only holes
+        // inside the visible window qualify — the window never widens through
+        // a refill (audit-4 #1).
         const vacant = [...state.vacantSlots]
           .sort((a, b) => STRIP_ORDER.indexOf(a) - STRIP_ORDER.indexOf(b))
-          .find((id) => state.sourceCount > STRIP_ORDER.indexOf(id) || STRIP_ORDER.indexOf(id) === state.sourceCount)
-        const id = vacant ?? STRIP_ORDER[state.sourceCount]
+          .find((id) => visibleStripIds(state.sourceCount, state.vacantSlots).includes(id))
+        const id = vacant ?? STRIP_ORDER[visibleStripIds(state.sourceCount, state.vacantSlots).length]
+        if (!id) return null
         const strip = state.strips[id]
         // A source added while PANIC owns the mutes stays muted: a fresh
         // channel must never open a hot microphone through the panic latch.
@@ -557,7 +560,15 @@ export const useMixer = create<MixerStore>()(
         const state = get()
         const count = state.sourceCount
         const idx = STRIP_ORDER.indexOf(id)
-        if (count <= 1 || idx < 0 || idx >= count || id === 'hw1') return
+        // Only a visible ACTIVE source can go: blank holes have nothing to remove.
+        if (
+          count <= 1 ||
+          idx < 0 ||
+          id === 'hw1' ||
+          state.vacantSlots.includes(id) ||
+          !visibleStripIds(count, state.vacantSlots).includes(id)
+        )
+          return
 
         const strips = { ...state.strips }
         // No identity shift: the removed slot becomes a blank strip and every
@@ -566,9 +577,10 @@ export const useMixer = create<MixerStore>()(
         // pointing at content that had moved away — silent data loss.
         strips[id] = { ...makeEmptyStrip(id), ...(panicMuteActive() ? { mute: true } : {}) }
 
+        const stillVisible = visibleStripIds(count, state.vacantSlots)
         const nextSelected =
           state.selectedStripId === id
-            ? ([...STRIP_ORDER.slice(0, count - 1)]
+            ? (stillVisible
                 .reverse()
                 .find((sid) => sid !== id && strips[sid].deviceId) ?? STRIP_ORDER[Math.max(0, idx - 1)])
             : state.selectedStripId
@@ -1088,6 +1100,27 @@ export const useMixer = create<MixerStore>()(
     },
   ),
 )
+
+/**
+ * Visible source slots (audit-4 #1): the active sources plus every blank hole
+ * a removal left in front of the last active source. Slicing by
+ * `sourceCount` alone used to hide the LAST active channel behind a hole and
+ * keep its device running while no strip was rendered for it.
+ */
+export function visibleStripIds(sourceCount: number, vacantSlots: readonly StripId[]): StripId[] {
+  const sources = Math.max(1, Math.min(sourceCount, STRIP_ORDER.length))
+  let count = sources
+  for (let pass = 0; pass < STRIP_ORDER.length; pass++) {
+    const holes = vacantSlots.filter((id) => {
+      const index = STRIP_ORDER.indexOf(id)
+      return index >= 0 && index < count
+    }).length
+    const next = Math.min(STRIP_ORDER.length, sources + holes)
+    if (next === count) break
+    count = next
+  }
+  return STRIP_ORDER.slice(0, count)
+}
 
 /** Effective mute considering the global solo state and its VCA group. */
 export const isStripAudible = (strip: Strip, soloActive: boolean, vcaMute = false): boolean =>

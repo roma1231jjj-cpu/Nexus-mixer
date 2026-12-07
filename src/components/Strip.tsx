@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef } from 'react'
 import { Mic, Music2, Globe, Monitor, Gamepad2, AudioLines } from '../ui/icons'
-import { useMixer } from '../store/useMixer'
+import { useMixer, visibleStripIds } from '../store/useMixer'
 import { useUi } from '../store/useUi'
 import { STRIP_ORDER } from '../data/defaults'
 import { useMeter } from '../audio/useMeter'
@@ -37,6 +37,7 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
   const requestRemoveSource = useUi((s) => s.requestRemoveSource)
   const devices = useMixer((s) => s.devices)
   const sourceCount = useMixer((s) => s.sourceCount)
+  const vacantSlots = useMixer((s) => s.vacantSlots)
   const sliderRef = useRef<HTMLInputElement>(null)
   const gainRef = useRef(strip.gainDb)
   gainRef.current = strip.gainDb
@@ -55,7 +56,7 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
   }, [id, setStrip])
 
   const handleStripClick = useCallback((e: React.MouseEvent) => {
-    const visible = STRIP_ORDER.slice(0, sourceCount)
+    const visible = visibleStripIds(sourceCount, vacantSlots)
     if (!visible.includes(id)) return
     if (e.ctrlKey || e.metaKey) {
       const current = useMixer.getState().multiSelectedStripIds
@@ -101,7 +102,10 @@ export const Strip = memo(function Strip({ id }: { id: StripId }) {
   const nameLocked = id === 'hw1'
   const nameBeforeEdit = useRef(strip.name)
   const cancelNameEdit = useRef(false)
-  const removable = id !== 'hw1' && index < sourceCount
+  // Only visible active sources offer the remove button: blank holes left by
+  // earlier removals have nothing to remove (audit-4 #1).
+  const removable =
+    id !== 'hw1' && visibleStripIds(sourceCount, vacantSlots).includes(id) && !vacantSlots.includes(id)
 
   const requestRemove = useCallback(() => {
     if (!removable) return
