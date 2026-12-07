@@ -153,6 +153,15 @@ describe('PANIC snapshot survives a restart', () => {
 })
 
 describe('scene import validation', () => {
+  // Deep FX fixtures (audit-4 #15): nested blocks are validated field by field.
+  const validStripFx = {
+    gate: { enabled: false, threshold: -50, attack: 5, hold: 20, release: 150, range: -60 },
+    compressor: { enabled: false, threshold: -20, ratio: 3, attack: 10, release: 120, makeup: 0, knee: 6 },
+    eq: [],
+    deesser: { frequency: 6000, threshold: -30, amount: 50 },
+    saturator: { drive: 0, mix: 100, tone: 0 },
+  }
+  const validBusFx = { eq: [], limiter: { enabled: false, ceiling: -1, release: 100 }, delayMs: 0, width: 100 }
   const validStrip = {
     gainDb: 0,
     pan: 0,
@@ -161,7 +170,7 @@ describe('scene import validation', () => {
     mono: false,
     phase: false,
     voiceTiltDb: 0,
-    fx: {},
+    fx: validStripFx,
     routing: { A1: { on: true, levelDb: -3 } },
   }
 
@@ -171,7 +180,7 @@ describe('scene import validation', () => {
       name: 'Test',
       savedAt: new Date().toISOString(),
       strips: { hw1: validStrip },
-      buses: { A1: { gainDb: 0, mute: false, mono: false, dim: false, fx: {} } },
+      buses: { A1: { gainDb: 0, mute: false, mono: false, dim: false, fx: validBusFx } },
     }
     const parsed = validateSceneSnapshot(snap)
     expect(parsed.name).toBe('Test')
@@ -181,8 +190,8 @@ describe('scene import validation', () => {
   it('rejects half-written JSON that still has strips/buses', () => {
     const broken = {
       name: 'Broken',
-      strips: { hw1: { gainDb: 0, mute: false } },
-      buses: { A1: { gainDb: 'loud', fx: null } },
+      strips: { hw1: { gainDb: 0, mute: false, fx: validStripFx, routing: {} } },
+      buses: { A1: { gainDb: 'loud', fx: validBusFx, mute: false, mono: false, dim: false } },
     }
     expect(() => validateSceneSnapshot(broken)).toThrow()
     expect(() => validateSceneSnapshot({ strips: {} })).toThrow()
@@ -634,5 +643,65 @@ describe('bulk state replacement vs held momentary mute (audit-4 #5)', () => {
     applyMixerSnapshot(currently, useMixer.getState())
     state().reassertMomentary()
     expect(state().ai.enabled).toBe(true)
+  })
+})
+
+describe('scene FX validation depth (audit-4 #15)', () => {
+  const breakNested = (mutate: (scene: SceneSnapshot) => void): unknown => {
+    const snap = captureSnapshot('сцена', state() as never)
+    const clone = structuredClone(snap)
+    mutate(clone)
+    return JSON.parse(JSON.stringify(clone))
+  }
+
+  it('rejects a broken nested strip FX block', () => {
+    expect(() => validateSceneSnapshot(breakNested((snap) => { snap.strips.hw1.fx = null as never }))).toThrow()
+    expect(() => validateSceneSnapshot(breakNested((snap) => { (snap.strips.hw1.fx as { eq: unknown }).eq = null }))).toThrow()
+    expect(() => validateSceneSnapshot(breakNested((snap) => { (snap.strips.hw1.fx as { gate: unknown }).gate = { enabled: true } }))).toThrow()
+    expect(() =>
+      validateSceneSnapshot(
+        breakNested((snap) => {
+          ;(snap.strips.hw1.fx as { compressor: unknown }).compressor = {
+            enabled: true,
+            threshold: -20,
+            ratio: 3,
+          }
+        }),
+      ),
+    ).toThrow()
+  })
+
+  it('rejects a broken bus FX block instead of half-applying', () => {
+    expect(() =>
+      validateSceneSnapshot(breakNested((snap) => { (snap.buses.A1.fx as { limiter: unknown }).limiter = null as never })),
+    ).toThrow()
+    expect(() =>
+      validateSceneSnapshot(breakNested((snap) => { (snap.buses.A1.fx as { delayMs: unknown }).delayMs = 'много' })),
+    ).toThrow()
+  })
+
+  it('a captured scene still validates and applies cleanly', async () => {
+    const snap = captureSnapshot('круг', state() as never)
+    const round = validateSceneSnapshot(JSON.parse(JSON.stringify(snap)))
+    const { applySnapshot } = await import('../lib/sceneSnapshot')
+    const s = state()
+    const sceneCtx = {
+      setStrip: s.setStrip as never,
+      setStripFx: s.setStripFx as never,
+      setBus: s.setBus as never,
+      setBusFx: s.setBusFx as never,
+      setBusEqBand: s.setBusEqBand as never,
+      setStripEqBand: s.setStripEqBand as never,
+      toggleRoute: s.toggleRoute as never,
+      setRoute: s.setRoute as never,
+      setMasterEqBand: s.setMasterEqBand as never,
+      setMasterEqEnabled: s.setMasterEqEnabled as never,
+      setMasterGainDb: s.setMasterGainDb as never,
+      setVcaGroups: s.setVcaGroups as never,
+      setEngine: s.setEngine as never,
+      setAi: s.setAi as never,
+      panic: { latched: () => s.isPanicLatched(), discard: s.discardPanicLatch },
+    }
+    expect(() => applySnapshot(round, sceneCtx as never)).not.toThrow()
   })
 })

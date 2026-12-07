@@ -124,8 +124,55 @@ const isRouting = (value: unknown): boolean => {
   )
 }
 
+// Deep FX checks (audit-4 #15): the audit pass only verified the fx object
+// node — `fx.eq: null` slipped through and a component later crashed. Every
+// nested block must carry its full field set with the right primitive types.
+const EQ_TYPES = new Set(['peaking', 'lowshelf', 'highshelf', 'highpass', 'lowpass'])
+
+const numericFields = (value: Record<string, unknown>, fields: string[]): boolean =>
+  fields.every((field) => isFiniteNumber(value[field]))
+
+const isEqBands = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  value.every(
+    (band) =>
+      isRecord(band) &&
+      typeof band.id === 'string' &&
+      typeof band.type === 'string' &&
+      EQ_TYPES.has(band.type as string) &&
+      isFiniteNumber(band.freq) &&
+      isFiniteNumber(band.gain) &&
+      isFiniteNumber(band.q) &&
+      typeof band.enabled === 'boolean',
+  )
+
+const isStripFx = (value: unknown): boolean =>
+  isRecord(value) &&
+  isRecord(value.gate) &&
+  typeof value.gate.enabled === 'boolean' &&
+  numericFields(value.gate, ['threshold', 'attack', 'hold', 'release', 'range']) &&
+  isRecord(value.compressor) &&
+  typeof value.compressor.enabled === 'boolean' &&
+  numericFields(value.compressor, ['threshold', 'ratio', 'attack', 'release', 'makeup', 'knee']) &&
+  isEqBands(value.eq) &&
+  isRecord(value.deesser) &&
+  numericFields(value.deesser, ['frequency', 'threshold', 'amount']) &&
+  isRecord(value.saturator) &&
+  numericFields(value.saturator, ['drive', 'mix', 'tone'])
+
+const isBusFx = (value: unknown): boolean =>
+  isRecord(value) &&
+  isEqBands(value.eq) &&
+  isRecord(value.limiter) &&
+  typeof value.limiter.enabled === 'boolean' &&
+  isFiniteNumber(value.limiter.ceiling) &&
+  isFiniteNumber(value.limiter.release) &&
+  isFiniteNumber(value.delayMs) &&
+  isFiniteNumber(value.width)
+
 const isStripEntry = (value: unknown): boolean =>
   isRecord(value) &&
+  isStripFx(value.fx) &&
   isFiniteNumber(value.gainDb) &&
   isFiniteNumber(value.pan) &&
   typeof value.mute === 'boolean' &&
@@ -138,11 +185,11 @@ const isStripEntry = (value: unknown): boolean =>
 
 const isBusEntry = (value: unknown): boolean =>
   isRecord(value) &&
+  isBusFx(value.fx) &&
   isFiniteNumber(value.gainDb) &&
   typeof value.mute === 'boolean' &&
   typeof value.mono === 'boolean' &&
-  typeof value.dim === 'boolean' &&
-  isRecord(value.fx)
+  typeof value.dim === 'boolean'
 
 /**
  * Accepts only a structurally complete snapshot: every captured strip and bus
