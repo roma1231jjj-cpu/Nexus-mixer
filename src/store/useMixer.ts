@@ -1033,6 +1033,7 @@ export const useMixer = create<MixerStore>()(
         const state = get()
         let strips = state.strips
         let ai = state.ai
+        const presets: Array<{ value: string; target: StripId }> = []
         for (const snap of held) {
           const action = snap.action
           if (action.type === 'mute' && action.target) {
@@ -1062,9 +1063,29 @@ export const useMixer = create<MixerStore>()(
                 },
               },
             }
+          } else if (
+            action.type === 'preset' &&
+            typeof action.value === 'string' &&
+            snap.presetTargetId
+          ) {
+            presets.push({ value: action.value, target: snap.presetTargetId })
           }
         }
         set({ strips, ai })
+        // A held preset macro owns its channel's fx chain the way
+        // mute/panic/gain/route own their fields: a bulk state change (scene
+        // or preset apply) must not overwrite what the held macro applied,
+        // otherwise release would restore a baseline that was already clobbered.
+        // Press order decides the winner, oldest-first, last one wins.
+        for (const { value, target } of presets) {
+          if (get().strips[target]) get().applyPreset(value, target)
+        }
+        if (presets.length > 0) {
+          // applyPreset clobbers the global AI with the last reapplied preset;
+          // the still-held overlays (oldest first) decide what the global AI
+          // actually is, exactly like releaseMacro does.
+          set((current) => ({ ai: replayAiOverlays(held, { ...current.ai }) as unknown as MixerState['ai'] }))
+        }
       },
     }),
     {

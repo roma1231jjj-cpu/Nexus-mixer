@@ -646,6 +646,78 @@ describe('bulk state replacement vs held momentary mute (audit-4 #5)', () => {
   })
 })
 
+function addMomentaryPreset(value: string, target: StripId): string {
+  state().addMacro()
+  const macros = state().macros
+  const id = macros[macros.length - 1].id
+  state().updateMacro(id, {
+    momentary: true,
+    label: 'PRESET-HOLD',
+    action: { type: 'preset', value, target },
+  })
+  return id
+}
+
+describe('held preset macro vs bulk state replacement (audit-5 #4)', () => {
+  it('a full preset cannot overwrite the channel fx of a held preset macro', async () => {
+    const { exportFullPreset, applyFullPreset } = await import('../lib/fullPreset')
+    const baselineFx = structuredClone(state().strips.hw1.fx)
+    expect(state().ai.enabled).toBe(false)
+
+    const id = addMomentaryPreset('ai-aria', 'hw1')
+    state().pressMacro(id, 'keyboard')
+    expect(state().strips.hw1.fx.gate.threshold).toBe(-52)
+    expect(state().strips.hw1.aiPresetId).toBe('ai-aria')
+    expect(state().ai.enabled).toBe(true)
+
+    const file = JSON.parse(JSON.stringify(exportFullPreset('Другой пресет')))
+    const strips = file.state.strips as Record<string, Record<string, unknown>>
+    const hw1 = strips.hw1 as Record<string, any>
+    hw1.fx.gate.threshold = 0
+    hw1.aiPresetId = null
+    file.state.ai = { ...file.state.ai, enabled: false }
+    applyFullPreset(file)
+
+    expect(state().strips.hw1.fx.gate.threshold).toBe(-52)
+    expect(state().strips.hw1.aiPresetId).toBe('ai-aria')
+    expect(state().ai.enabled).toBe(true)
+
+    state().releaseMacro(id, 'keyboard')
+    expect(state().strips.hw1.fx).toEqual(baselineFx)
+    expect(state().strips.hw1.aiPresetId).toBeNull()
+    expect(state().ai.enabled).toBe(false)
+  })
+
+  it('two held presets on one channel survive a bulk replace, last one wins', async () => {
+    const { exportFullPreset, applyFullPreset } = await import('../lib/fullPreset')
+    const baselineFx = structuredClone(state().strips.hw1.fx)
+
+    const a = addMomentaryPreset('ai-aria', 'hw1')
+    const b = addMomentaryPreset('ai-narrator', 'hw1')
+    state().pressMacro(a, 'keyboard')
+    state().pressMacro(b, 'keyboard')
+    expect(state().strips.hw1.aiPresetId).toBe('ai-narrator')
+
+    const file = JSON.parse(JSON.stringify(exportFullPreset('Сброс')))
+    const hw1 = file.state.strips.hw1 as Record<string, any>
+    hw1.aiPresetId = null
+    file.state.ai = { ...file.state.ai, enabled: false }
+    applyFullPreset(file)
+
+    expect(state().strips.hw1.fx.gate.threshold).toBe(-55)
+    expect(state().strips.hw1.aiPresetId).toBe('ai-narrator')
+
+    state().releaseMacro(b, 'keyboard')
+    expect(state().strips.hw1.fx.gate.threshold).toBe(-52)
+    expect(state().strips.hw1.aiPresetId).toBe('ai-aria')
+
+    state().releaseMacro(a, 'keyboard')
+    expect(state().strips.hw1.fx).toEqual(baselineFx)
+    expect(state().strips.hw1.aiPresetId).toBeNull()
+    expect(state().ai.enabled).toBe(false)
+  })
+})
+
 describe('scene FX validation depth (audit-4 #15)', () => {
   const breakNested = (mutate: (scene: SceneSnapshot) => void): unknown => {
     const snap = captureSnapshot('сцена', state() as never)
