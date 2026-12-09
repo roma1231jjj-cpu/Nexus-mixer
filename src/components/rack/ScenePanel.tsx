@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Camera, Download, Trash2, Upload } from '../../ui/icons'
 import { useMixer } from '../../store/useMixer'
 import { useUi } from '../../store/useUi'
-import { captureSnapshot, applySnapshot, loadScenes, saveScenes, deleteScene, validateSceneSnapshot, type SceneSnapshot } from '../../lib/sceneSnapshot'
+import { captureSnapshot, applySnapshot, loadValidScenes, saveScenes, deleteScene, validateSceneSnapshot, type SceneSnapshot } from '../../lib/sceneSnapshot'
 import { useT, useLocale } from '../../i18n'
 
 export function ScenePanel() {
@@ -24,7 +24,7 @@ export function ScenePanel() {
   const setAi = useMixer((s) => s.setAi)
   const notify = useUi((s) => s.notify)
 
-  const [scenes, setScenes] = useState<SceneSnapshot[]>(() => loadScenes())
+  const [scenes, setScenes] = useState<SceneSnapshot[]>(() => loadValidScenes())
   const [name, setName] = useState('')
 
   const handleCapture = () => {
@@ -39,38 +39,47 @@ export function ScenePanel() {
   }
 
   const handleApply = (snap: SceneSnapshot) => {
-    const details = applySnapshot(snap, {
-      setStrip: setStrip as never,
-      setStripFx: setStripFx as never,
-      setStripEqBand: setStripEqBand as never,
-      setBus: setBus as never,
-      setBusFx: setBusFx as never,
-      setBusEqBand: setBusEqBand as never,
-      setRoute: setRoute as never,
-      toggleRoute: toggleRoute as never,
-      setMasterEqBand: setMasterEqBand as never,
-      setMasterEqEnabled: setMasterEqEnabled as never,
-      setMasterGainDb: setMasterGainDb as never,
-      setVcaGroups: setVcaGroups as never,
-      setEngine: setEngine as never,
-      setAi: setAi as never,
-      panic: {
-        latched: () => useMixer.getState().isPanicLatched(),
-        discard: () => useMixer.getState().discardPanicLatch(),
-      },
-    })
-    // A held momentary macro keeps owning its fields over the scene's values
-    // (audit-4 #5): the scene must not open the mic under a held mute.
-    useMixer.getState().reassertMomentary()
-    // Visible confirmation: the console breathes once when a scene lands.
-    const board = document.querySelector('.board')
-    if (board instanceof HTMLElement) {
-      board.classList.remove('scene-applied')
-      void board.offsetWidth
-      board.classList.add('scene-applied')
-      window.setTimeout(() => board.classList.remove('scene-applied'), 700)
+    try {
+      const details = applySnapshot(snap, {
+        setStrip: setStrip as never,
+        setStripFx: setStripFx as never,
+        setStripEqBand: setStripEqBand as never,
+        setBus: setBus as never,
+        setBusFx: setBusFx as never,
+        setBusEqBand: setBusEqBand as never,
+        setRoute: setRoute as never,
+        toggleRoute: toggleRoute as never,
+        setMasterEqBand: setMasterEqBand as never,
+        setMasterEqEnabled: setMasterEqEnabled as never,
+        setMasterGainDb: setMasterGainDb as never,
+        setVcaGroups: setVcaGroups as never,
+        setEngine: setEngine as never,
+        setAi: setAi as never,
+        panic: {
+          latched: () => useMixer.getState().isPanicLatched(),
+          discard: () => useMixer.getState().discardPanicLatch(),
+        },
+      })
+      // A held momentary macro keeps owning its fields over the scene's values
+      // (audit-4 #5): the scene must not open the mic under a held mute.
+      useMixer.getState().reassertMomentary()
+      // Visible confirmation: the console breathes once when a scene lands.
+      const board = document.querySelector('.board')
+      if (board instanceof HTMLElement) {
+        board.classList.remove('scene-applied')
+        void board.offsetWidth
+        board.classList.add('scene-applied')
+        window.setTimeout(() => board.classList.remove('scene-applied'), 700)
+      }
+      notify(t('scene.loaded', { name: snap.name, count: details.length }))
+    } catch {
+      // A stored scene that still manages to break apply must not take the
+      // whole console down: report, drop it from the shelf, keep running.
+      const updated = deleteScene(scenes, snap.id)
+      setScenes(updated)
+      saveScenes(updated)
+      notify(t('scene.corrupt', { name: snap.name }))
     }
-    notify(t('scene.loaded', { name: snap.name, count: details.length }))
   }
 
   const handleExport = (snap: SceneSnapshot) => {

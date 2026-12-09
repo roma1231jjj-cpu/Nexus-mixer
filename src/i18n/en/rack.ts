@@ -193,6 +193,7 @@ export const rack: Rack = {
   'scene.exported': 'Scene "{name}" exported',
   'scene.imported': 'Scene "{name}" imported',
   'scene.badFile': 'Error: wrong file format',
+  'scene.corrupt': 'Scene "{name}" is corrupted and was removed from the shelf',
   'scene.load': 'Load',
   'scene.export': 'Export',
   'scene.delete': 'Delete',

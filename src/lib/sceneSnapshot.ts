@@ -324,6 +324,23 @@ export function loadScenes(): SceneStore {
   } catch { return [] }
 }
 
+/**
+ * A scene read back from localStorage is untrusted data: a half-written or
+ * ancient entry must not reach applySnapshot and crash the console mid-apply.
+ * Broken entries are dropped and the cleaned list is written back once.
+ */
+export function loadValidScenes(): SceneStore {
+  const raw = loadScenes()
+  const valid: SceneStore = []
+  for (const scene of raw) {
+    try {
+      valid.push(validateSceneSnapshot(scene))
+    } catch { /* a broken entry is silently dropped */ }
+  }
+  if (valid.length !== raw.length) saveScenes(valid)
+  return valid
+}
+
 /** Returns false when the browser refused to store the scene list. */
 export function saveScenes(scenes: SceneStore): boolean {
   try {

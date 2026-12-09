@@ -191,6 +191,7 @@ export const rack = {
   'scene.exported': 'Сцена «{name}» экспортирована',
   'scene.imported': 'Сцена «{name}» импортирована',
   'scene.badFile': 'Ошибка: неверный формат файла',
+  'scene.corrupt': 'Сцена «{name}» повреждена и удалена с полки',
   'scene.load': 'Загрузить',
   'scene.export': 'Экспорт',
   'scene.delete': 'Удалить',
