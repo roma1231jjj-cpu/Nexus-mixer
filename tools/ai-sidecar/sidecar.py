@@ -454,8 +454,7 @@ class Session:
             configure["model"] = configure.get("model") or message.get("model")
             # Dedicated offline instance (audit-4 #10): the long offline job
             # mutates its own _tail/parameters instead of the shared live
-            # converter. The adapter is shared read-only for synthesis and
-            # every mutation happens under the same control lock.
+            # converter. Every mutation happens under the same control lock.
             async with self._control_lock:
                 offline = await asyncio.to_thread(self._clone_for_offline, engine, configure)
                 summary = await asyncio.to_thread(
@@ -464,7 +463,10 @@ class Session:
             await write_json(writer, {"type": "done", **summary})
         except Exception as error:  # noqa: BLE001
             self.log(f"convert_file failed: {error!r}")
-            await write_json(writer, {"type": "error", "code": "convert_file", "message": str(error)})
+            try:
+                await write_json(writer, {"type": "error", "code": "convert_file", "message": str(error)})
+            except (ConnectionError, asyncio.IncompleteReadError):
+                pass
 
     @staticmethod
     def _clone_for_offline(engine: rvc_stream.RvcStreamConverter, configure: dict) -> rvc_stream.RvcStreamConverter:
@@ -474,7 +476,12 @@ class Session:
             context_s=engine.context_s,
             quantized=engine.quantized,
         )
-        offline._adapter = engine._adapter
+        # Own adapter (audit-5 #3): the shared adapter is not read-only after
+        # all — _ensure_net_g swaps its sessions and _sample_rate moves with
+        # the model, so an offline model change (or a crash mid-load) leaked
+        # straight into the live stream. A private adapter keeps a failing
+        # offline conversion strictly off the shared sidecar state.
+        offline.ensure_runtime()
         offline.model_ref = engine.model_ref
         offline.model = engine.model
         offline.model_rate = engine.model_rate
