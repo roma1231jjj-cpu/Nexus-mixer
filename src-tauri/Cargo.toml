@@ -1,6 +1,6 @@
 [package]
 name = "nexus-mixer"
-version = "0.6.3"
+version = "0.6.4"
 description = "Nexus-Mixer — virtual audio mixer with AI voice presets. Nexus × АутSquad"
 authors = ["Nexus × АутSquad"]
 edition = "2021"
