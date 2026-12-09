@@ -7,6 +7,8 @@
  * serialised, and a "pad" without audio is a dead button.
  */
 
+import { uid as uidOf } from './format'
+
 export interface SoundSample {
   id: string
   name: string
@@ -58,8 +60,7 @@ const DB_VERSION = 1
 
 /* ──────────────────── id ──────────────────── */
 
-let _counter = 0
-export const uid = (): string => `snd-${Date.now().toString(36)}-${(++_counter).toString(36)}`
+export const uid = (): string => uidOf('snd')
 
 export const PAD_COLORS = [
   '#f43f5e', '#ec4899', '#a855f7', '#6366f1',

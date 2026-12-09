@@ -5,6 +5,7 @@
 import type { AiSettings, Bus, BusFx, EngineSettings, EqBand, Strip, StripFx, VcaGroup } from '../types'
 import { STRIP_ORDER, BUS_ORDER } from '../data/defaults'
 import type { MixerStore } from '../store/useMixer'
+import { uid } from './format'
 
 /* ──────────────────── types ──────────────────── */
 
@@ -93,7 +94,7 @@ export function captureSnapshot(name: string, state: MixerStore): SceneSnapshot 
   }
 
   return {
-    id: `scene-${Date.now().toString(36)}`,
+    id: uid('scene'),
     name,
     savedAt: new Date().toISOString(),
     strips,
@@ -208,7 +209,7 @@ export function validateSceneSnapshot(value: unknown): SceneSnapshot {
   if (!strips.every(isStripEntry)) throw new Error('scene has a broken strip')
   if (!buses.every(isBusEntry)) throw new Error('scene has a broken bus')
   return {
-    id: typeof value.id === 'string' && value.id ? value.id : `scene-${Date.now().toString(36)}`,
+    id: typeof value.id === 'string' && value.id ? value.id : uid('scene'),
     name: value.name,
     savedAt: typeof value.savedAt === 'string' ? value.savedAt : new Date().toISOString(),
     strips: value.strips as SceneSnapshot['strips'],

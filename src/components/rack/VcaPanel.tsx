@@ -3,6 +3,7 @@ import { useMixer } from '../../store/useMixer'
 import { STRIP_ORDER } from '../../data/defaults'
 import { VcaGroupStrip } from './VcaGroupStrip'
 import { useT } from '../../i18n'
+import { uid } from '../../lib/format'
 
 export function VcaPanel() {
   const t = useT()
@@ -18,7 +19,7 @@ export function VcaPanel() {
     setVcaGroups([
       ...vcaGroups,
       {
-        id: `vca-${Date.now().toString(36)}`,
+        id: uid('vca'),
         name: `GROUP ${index + 1}`,
         color: palette[index % palette.length],
         strips: [],

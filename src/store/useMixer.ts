@@ -22,6 +22,7 @@ import type {
 } from '../types'
 import { THEME_STORAGE_KEY, BUS_ORDER, STRIP_ORDER, defaultAi, makeBuses, makeEmptyStrip, makeInitialState, makeStrips, makeVelvetVoiceFx } from '../data/defaults'
 import { changeTheme } from '../lib/themeChange'
+import { uid } from '../lib/format'
 
 interface MixerActions {
   setTheme: (theme: Theme) => void
@@ -480,7 +481,7 @@ export const useMixer = create<MixerStore>()(
         const state = get()
         const strip = state.strips[state.selectedStripId]
         const preset: Preset = {
-          id: `user-${Date.now().toString(36)}`,
+          id: uid('user'),
           name: name.trim() || t('preset.defaultName'),
           category: 'custom',
           description: t('preset.savedFrom', { name: strip.name }),
@@ -505,7 +506,7 @@ export const useMixer = create<MixerStore>()(
           macros: [
             ...state.macros,
             {
-              id: `macro-${Date.now().toString(36)}`,
+              id: uid('macro'),
               label: 'NEW MACRO',
               color: '#a78bfa',
               shortcut: '',

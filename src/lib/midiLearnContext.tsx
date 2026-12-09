@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react'
 import { useMixer } from '../store/useMixer'
 import { MidiMapping, loadMappings, saveMappings } from './midiLearn'
+import { uid } from './format'
 
 export type MidiStatus = 'unsupported' | 'idle' | 'connecting' | 'ready' | 'denied'
 
@@ -76,7 +77,7 @@ export function MidiLearnProvider({ children }: { children: React.ReactNode }) {
       if (learning) {
         // Complete the learn
         const mapping: MidiMapping = {
-          id: `midi-${Date.now().toString(36)}`,
+          id: uid('midi'),
           target: learning.target,
           channelId: learning.channelId,
           cc,

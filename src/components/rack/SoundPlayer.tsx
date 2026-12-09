@@ -21,6 +21,7 @@ import {
 import { engineBridge, type PadPlayParams } from '../../lib/engineBridge'
 import { Select } from '../controls/Select'
 import { useT } from '../../i18n'
+import { uid } from '../../lib/format'
 
 /* ──────────────────── preview bus (engine offline) ──────────────────── */
 
@@ -275,7 +276,7 @@ export function SoundPlayer() {
         notify(t('pad.notAudio', { name: file.name }))
         continue
       }
-      const id = `snd-${Date.now().toString(36)}-${index}${Math.random().toString(36).slice(2, 6)}`
+      const id = uid('snd')
       const stored = await saveSampleBlob(id, file)
       if (!stored) notify(t('pad.storageFailed'))
       try {

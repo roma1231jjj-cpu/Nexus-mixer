@@ -31,8 +31,18 @@ export const formatTime = (seconds: number): string => {
   return `${h > 0 ? `${String(h).padStart(2, '0')}:` : ''}${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
 }
 
-export const uid = (prefix = 'id'): string =>
-  `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+/**
+ * The one id generator of the app. A bare timestamp collided whenever two
+ * objects were created in the same millisecond (two macros pressed together,
+ * a VCA group, a MIDI binding), so the id also carries a per-session counter
+ * and a random tail: unique even if Math.random is stubbed by a test.
+ */
+let uidCounter = 0
+
+export const uid = (prefix = 'id'): string => {
+  uidCounter = (uidCounter + 1) % 1296
+  return `${prefix}-${Date.now().toString(36)}-${uidCounter.toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
 
 /** Smooth logarithmic mapping used by the EQ editors. */
 export const freqToX = (freq: number, width: number): number => {
