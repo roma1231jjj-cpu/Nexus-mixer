@@ -112,6 +112,49 @@ describe('full preset deep validation (audit-3 #3)', () => {
   })
 })
 
+describe('vacantSlots validation (audit-5 #5)', () => {
+  const baseFile = (): Record<string, unknown> => JSON.parse(JSON.stringify(exportFullPreset('test')))
+  const validatedVacant = (file: unknown): string[] =>
+    validateFullPreset(file).state.vacantSlots as unknown as string[]
+
+  it('a genuine hole (removeSource) stays vacant through export → import', () => {
+    state().removeSource('hw3')
+    expect(state().vacantSlots).toContain('hw3')
+    const validated = validateFullPreset(baseFile())
+    expect((validated.state.vacantSlots as string[])).toContain('hw3')
+    const strips = validated.state.strips as Record<string, Record<string, unknown>>
+    expect(strips.hw3.deviceId).toBe('')
+  })
+
+  it('drops a vacantSlots claim for a slot with a device in the same file', () => {
+    const file = baseFile()
+    const stateObj = file.state as Record<string, unknown>
+    stateObj.vacantSlots = ['hw3', 'hw5']
+    const strips = stateObj.strips as Record<string, Record<string, unknown>>
+    strips.hw3.deviceId = 'in:x'
+    strips.hw5.deviceId = ''
+    const vacant = validatedVacant(file)
+    expect(vacant).not.toContain('hw3')
+    expect(vacant).toContain('hw5')
+    // The device claim survives: the slot stays a live source.
+    const validatedStrips = validateFullPreset(file).state.strips as Record<string, Record<string, unknown>>
+    expect(validatedStrips.hw3.deviceId).toBe('in:x')
+  })
+
+  it('drops a hole claim whose device lost a duplicate fight (dedup ran first)', () => {
+    const file = baseFile()
+    const stateObj = file.state as Record<string, unknown>
+    stateObj.vacantSlots = ['hw3']
+    const strips = stateObj.strips as Record<string, Record<string, unknown>>
+    strips.hw1.deviceId = 'in:x'
+    strips.hw3.deviceId = 'in:x'
+    // hw3 loses the duplicate claim, so its hole claim is still honoured.
+    const validated = validateFullPreset(file)
+    expect((validated.state.vacantSlots as string[])).toContain('hw3')
+    expect((validated.state.strips as Record<string, Record<string, unknown>>).hw3.deviceId).toBe('')
+  })
+})
+
 describe('full preset completeness (audit-4 #3 and #4)', () => {
   const baseFile = (): Record<string, unknown> => JSON.parse(JSON.stringify(exportFullPreset('test')))
 

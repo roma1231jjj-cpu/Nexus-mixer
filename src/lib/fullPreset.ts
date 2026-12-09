@@ -460,7 +460,14 @@ export function validateFullPreset(value: unknown): FullPresetFile {
     state.vacantSlots,
     (v) => array(v, 'state.vacantSlots').map((sid, index) => oneOf(sid, `state.vacantSlots[${index}]`, STRIP_ORDER)),
     [] as StripId[],
-  ).filter((sid) => STRIP_ORDER.indexOf(sid) >= sourceCount || strips[sid] !== undefined)
+  ).filter((sid) => {
+    // A hole that still owns a device in the same file is not vacant: the
+    // device claim wins and the hole claim (and its hiding of a live source
+    // from the UI) is dropped instead of applied.
+    const strip = strips[sid] as Record<string, unknown> | undefined
+    if (strip && typeof strip.deviceId === 'string' && strip.deviceId) return false
+    return STRIP_ORDER.indexOf(sid) >= sourceCount || strips[sid] !== undefined
+  })
 
   return {
     app: 'nexus-mixer',
