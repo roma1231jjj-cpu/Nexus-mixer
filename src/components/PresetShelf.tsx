@@ -4,6 +4,7 @@ import { engineBridge } from '../lib/engineBridge'
 import { useShelf } from '../store/useShelf'
 import { useUi } from '../store/useUi'
 import { applyFullPreset, exportFullPreset, validateFullPreset } from '../lib/fullPreset'
+import { parseShelfError, shelfErrorText } from '../lib/shelfErrors'
 import { useT } from '../i18n'
 
 /**
@@ -33,11 +34,11 @@ export function PresetShelf() {
     if (result.ok) return true
     // A same name or a different name with the same slug must not silently
     // destroy the previous preset (audit-4 #12): ask before replacing.
-    if (/уже есть в полке/.test(result.error ?? '')) {
+    if (parseShelfError(result.error)?.code === 'exists') {
       if (!window.confirm(t('settings.shelfOverwrite', { name: entryName }))) return false
       return await saveOnce(entryName, payload, true)
     }
-    notify(result.error ?? t('ai.opFailedGeneric'))
+    notify(shelfErrorText(result.error, t))
     return false
   }
 
@@ -61,7 +62,7 @@ export function PresetShelf() {
     const result = await useShelf.getState().load(stem)
     if (!result.ok || !result.payload) {
       setBusy(false)
-      notify(result.error ?? t('ai.opFailedGeneric'))
+      notify(shelfErrorText(result.error, t))
       return
     }
     try {
@@ -78,7 +79,7 @@ export function PresetShelf() {
     if (!next || next.trim() === current) return
     const result = await useShelf.getState().rename(stem, next.trim())
     if (!result.ok) {
-      notify(result.error ?? t('ai.opFailedGeneric'))
+      notify(shelfErrorText(result.error, t))
       return
     }
     notify(t('settings.shelfRenamed'))
@@ -88,7 +89,7 @@ export function PresetShelf() {
     if (!window.confirm(t('settings.shelfDeleteConfirm', { name: entryName }))) return
     const result = await useShelf.getState().remove(stem)
     if (!result.ok) {
-      notify(result.error ?? t('ai.opFailedGeneric'))
+      notify(shelfErrorText(result.error, t))
       return
     }
     notify(t('settings.shelfDeleted'))
@@ -97,7 +98,7 @@ export function PresetShelf() {
   const toFile = async (stem: string, entryName: string) => {
     const result = await useShelf.getState().load(stem)
     if (!result.ok || !result.payload) {
-      notify(result.error ?? t('ai.opFailedGeneric'))
+      notify(shelfErrorText(result.error, t))
       return
     }
     const blob = new Blob([result.payload], { type: 'application/json' })

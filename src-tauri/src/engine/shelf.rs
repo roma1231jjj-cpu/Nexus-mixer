@@ -119,11 +119,14 @@ pub fn list(dir: &std::path::Path) -> Vec<ShelfEntry> {
 }
 
 /// Validate that the payload is a JSON object before it reaches the disk.
+/// Errors are machine-readable codes (`shelf:<code>[:detail]`), never
+/// localized prose: the UI keeps the message for every language in its own
+/// dictionary (audit-5 #6).
 fn validated(value: &str) -> Result<serde_json::Value, String> {
     let value: serde_json::Value =
-        serde_json::from_str(value).map_err(|e| format!("пресет не JSON: {e}"))?;
+        serde_json::from_str(value).map_err(|e| format!("shelf:bad_json:{e}"))?;
     if !value.is_object() {
-        return Err("пресет должен быть JSON-объектом".to_string());
+        return Err("shelf:not_object".to_string());
     }
     Ok(value)
 }
@@ -133,11 +136,11 @@ fn validated(value: &str) -> Result<serde_json::Value, String> {
 /// content (audit-4 #12 and #13).
 fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
     let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, bytes).map_err(|e| format!("не записать пресет: {e}"))?;
+    fs::write(&tmp, bytes).map_err(|e| format!("shelf:write:{e}"))?;
     if fs::rename(&tmp, path).is_err() {
         // Windows refuses a rename onto an existing file: replace explicitly.
         let _ = fs::remove_file(path);
-        fs::rename(&tmp, path).map_err(|e| format!("не записать пресет: {e}"))?;
+        fs::rename(&tmp, path).map_err(|e| format!("shelf:write:{e}"))?;
     }
     Ok(())
 }
@@ -149,14 +152,14 @@ fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
 pub fn save(dir: &std::path::Path, name: &str, payload: &str, overwrite: bool) -> Result<String, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("пустое имя пресета".to_string());
+        return Err("shelf:bad_name".to_string());
     }
     validated(payload)?;
-    fs::create_dir_all(dir).map_err(|e| format!("не создать папку полки: {e}"))?;
+    fs::create_dir_all(dir).map_err(|e| format!("shelf:mkdir:{e}"))?;
     let stem = slugify(name);
     let path = dir.join(format!("{stem}.json"));
     if path.exists() && !overwrite {
-        return Err(format!("имя «{name}» уже есть в полке ({stem}.json)"));
+        return Err(format!("shelf:exists:{stem}.json"));
     }
     atomic_write(&path, payload.as_bytes())?;
     Ok(stem)
@@ -176,7 +179,7 @@ fn stem_is_safe(stem: &str) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err("недопустимое имя файла пресета".to_string())
+        Err("shelf:bad_name".to_string())
     }
 }
 
@@ -184,7 +187,7 @@ fn stem_is_safe(stem: &str) -> Result<(), String> {
 pub fn load(dir: &std::path::Path, stem: &str) -> Result<String, String> {
     stem_is_safe(stem)?;
     let payload = fs::read_to_string(dir.join(format!("{stem}.json")))
-        .map_err(|e| format!("пресет не найден: {e}"))?;
+        .map_err(|e| format!("shelf:not_found:{e}"))?;
     validated(&payload)?;
     Ok(payload)
 }
@@ -195,7 +198,7 @@ pub fn rename(dir: &std::path::Path, from: &str, to: &str) -> Result<(), String>
     stem_is_safe(from)?;
     let to = to.trim();
     if to.is_empty() {
-        return Err("пустое имя пресета".to_string());
+        return Err("shelf:bad_name".to_string());
     }
     let payload = load(dir, from)?;
     let mut value = validated(&payload)?;
@@ -204,7 +207,7 @@ pub fn rename(dir: &std::path::Path, from: &str, to: &str) -> Result<(), String>
     let next_stem = slugify(to);
     let next_path = dir.join(format!("{next_stem}.json"));
     if next_path != old_path && next_path.exists() {
-        return Err("пресет с таким именем уже есть".to_string());
+        return Err("shelf:exists".to_string());
     }
     // The new file is written before the old one is removed: a failed write
     // (full disk) must leave the original preset intact (audit-4 #13).
@@ -218,7 +221,7 @@ pub fn rename(dir: &std::path::Path, from: &str, to: &str) -> Result<(), String>
 
 pub fn delete(dir: &std::path::Path, stem: &str) -> Result<(), String> {
     stem_is_safe(stem)?;
-    fs::remove_file(dir.join(format!("{stem}.json"))).map_err(|e| format!("не удалить: {e}"))
+    fs::remove_file(dir.join(format!("{stem}.json"))).map_err(|e| format!("shelf:delete:{e}"))
 }
 
 #[cfg(test)]
@@ -308,6 +311,25 @@ mod tests {
         assert!(save(&dir.0, "ok", "not json at all", false).is_err());
         assert!(save(&dir.0, "   ", PAYLOAD, false).is_err());
         assert!(list(&dir.0).is_empty());
+    }
+
+    #[test]
+    fn errors_are_machine_codes_not_russian_prose() {
+        let dir = TempDir::new("codes");
+        assert_eq!(save(&dir.0, "   ", PAYLOAD, false).unwrap_err(), "shelf:bad_name");
+        assert!(save(&dir.0, "ok", "not json at all", false)
+            .unwrap_err()
+            .starts_with("shelf:bad_json:"));
+        save(&dir.0, "Один", PAYLOAD, false).unwrap();
+        assert!(save(&dir.0, "Один", PAYLOAD, false)
+            .unwrap_err()
+            .starts_with("shelf:exists:"));
+        save(&dir.0, "Другой", PAYLOAD, false).unwrap();
+        assert!(rename(&dir.0, "Один", "Другой").unwrap_err().starts_with("shelf:exists"));
+        assert_eq!(rename(&dir.0, "Один", "  ").unwrap_err(), "shelf:bad_name");
+        assert!(load(&dir.0, "Несуществующий")
+            .unwrap_err()
+            .starts_with("shelf:not_found:"));
     }
 
     #[test]
