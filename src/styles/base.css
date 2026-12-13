@@ -557,3 +557,21 @@ kbd {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* ===== v3 «Риска» =====
+   Акцент — кобальт (hue 220), не фиолетовый. Без блюра/стекломорфизма.
+   Переопределяет --accent* для обеих тем, вёрстка не тронута. */
+:root[data-theme='dark'] {
+  --accent: #2447C9;
+  --accent-bright: #5584F0;
+  --accent-deep: #1B3AA8;
+  --accent-soft: rgba(36, 71, 201, 0.14);
+  --accent-glow: transparent;
+}
+:root[data-theme='light'] {
+  --accent: #2447C9;
+  --accent-bright: #5584F0;
+  --accent-deep: #1B3AA8;
+  --accent-soft: rgba(36, 71, 201, 0.10);
+  --accent-glow: transparent;
+}
