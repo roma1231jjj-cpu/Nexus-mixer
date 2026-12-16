@@ -47,8 +47,8 @@ async fn list_audio_devices() -> Result<Vec<AudioDeviceInfo>, String> {
 
 /// Snapshot of the engine, suitable for polling from the UI status bar.
 #[tauri::command]
-fn get_engine_status(state: SharedEngine<'_>) -> EngineStatus {
-    state.status()
+async fn get_engine_status(state: SharedEngine<'_>) -> Result<EngineStatus, String> {
+    Ok(state.status())
 }
 
 /// Publish a new engine configuration and return the resulting snapshot.
@@ -142,26 +142,26 @@ async fn stop_engine(state: SharedEngine<'_>) -> Result<EngineStatus, String> {
 /// Latest peak levels (dBFS) for the five strips and five buses.
 /// `null` means the engine is not running.
 #[tauri::command]
-fn get_meter_levels(state: SharedEngine<'_>) -> Option<MeterLevels> {
-    state.meters()
+async fn get_meter_levels(state: SharedEngine<'_>) -> Result<Option<MeterLevels>, String> {
+    Ok(state.meters())
 }
 
 /// Runtime details of the live device graph: actual sample rate, endpoint
 /// count and non-fatal warnings collected while opening WASAPI streams.
 #[tauri::command]
-fn get_engine_info(state: SharedEngine<'_>) -> Option<RuntimeInfo> {
-    state.runtime_info()
+async fn get_engine_info(state: SharedEngine<'_>) -> Result<Option<RuntimeInfo>, String> {
+    Ok(state.runtime_info())
 }
 
 /// Live recorder state (file path, elapsed time, dropped frames, last error).
 #[tauri::command]
-fn get_recorder_status(state: SharedEngine<'_>) -> Option<RecorderStatus> {
-    state.recorder_status()
+async fn get_recorder_status(state: SharedEngine<'_>) -> Result<Option<RecorderStatus>, String> {
+    Ok(state.recorder_status())
 }
 
 #[tauri::command]
-fn get_driver_status(state: SharedEngine<'_>) -> DriverStatus {
-    state.driver()
+async fn get_driver_status(state: SharedEngine<'_>) -> Result<DriverStatus, String> {
+    Ok(state.driver())
 }
 
 /// Minimal base64 decoder (RFC 4648, no padding errors tolerated silently).
@@ -297,8 +297,10 @@ fn pad_stop_all(state: SharedEngine<'_>) -> Result<(), String> {
 
 /// Peak level 0..1 per playing pad, read from atomics.
 #[tauri::command]
-fn pad_levels(state: SharedEngine<'_>) -> std::collections::BTreeMap<String, f32> {
-    state.pads().levels()
+async fn pad_levels(
+    state: SharedEngine<'_>,
+) -> Result<std::collections::BTreeMap<String, f32>, String> {
+    Ok(state.pads().levels())
 }
 
 #[tauri::command]
@@ -307,8 +309,8 @@ fn pad_loaded(state: SharedEngine<'_>) -> Vec<String> {
 }
 
 #[tauri::command]
-fn pad_active(state: SharedEngine<'_>) -> Vec<String> {
-    state.pads().active()
+async fn pad_active(state: SharedEngine<'_>) -> Result<Vec<String>, String> {
+    Ok(state.pads().active())
 }
 
 /// Rename detected virtual cable endpoints to `Nexus Cable B1..B12`.
@@ -444,12 +446,12 @@ fn disconnect_ai_sidecar(state: SharedEngine<'_>) -> AiStatus {
 /// Cached sidecar status. Also embedded in [`EngineStatus`], so the UI can read
 /// it from the one-second status poll without an extra round-trip.
 #[tauri::command]
-fn get_ai_status(state: SharedEngine<'_>) -> AiStatus {
-    state.ai().status()
+async fn get_ai_status(state: SharedEngine<'_>) -> Result<AiStatus, String> {
+    Ok(state.ai().status())
 }
 
 #[tauri::command]
-fn ping_ai_sidecar(state: SharedEngine<'_>) -> Result<AiStatus, String> {
+async fn ping_ai_sidecar(state: SharedEngine<'_>) -> Result<AiStatus, String> {
     state.ai().ping()
 }
 
@@ -463,8 +465,10 @@ fn configure_ai_sidecar(
 
 /// Realtime AI telemetry (latency, RTF, underruns) for the honest latency indicator.
 #[tauri::command]
-fn get_ai_telemetry(state: SharedEngine<'_>) -> Option<engine::ai_audio::AiTelemetry> {
-    state.ai_telemetry()
+async fn get_ai_telemetry(
+    state: SharedEngine<'_>,
+) -> Result<Option<engine::ai_audio::AiTelemetry>, String> {
+    Ok(state.ai_telemetry())
 }
 
 /// Voice-model library folder (Documents/Nexus-Mixer/VoiceModels).
