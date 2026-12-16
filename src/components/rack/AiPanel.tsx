@@ -139,6 +139,8 @@ export function AiPanel() {
     }
     let cancelled = false
     const tick = async () => {
+      // Keep-alive panes stay mounted: do not poll the engine while hidden.
+      if (useMixer.getState().rackTab !== 'ai') return
       const info = await getAiTelemetry()
       if (!cancelled && info) setTelemetry(info)
     }

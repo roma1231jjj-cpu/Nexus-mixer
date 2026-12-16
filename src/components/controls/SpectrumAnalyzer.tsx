@@ -66,10 +66,14 @@ export function SpectrumAnalyzer({
       return { tilt, wobble: Math.sin(i * 1.91) * 0.5 + Math.sin(i * 0.73) * 0.5 }
     })
 
+    let lastDraw = 0
     const draw = (now: number) => {
       raf = requestAnimationFrame(draw)
       // Keep-alive rack panes stay mounted while hidden — burn nothing there.
       if (canvas.offsetParent === null) return
+      // 30 fps is plenty for smoothed bars and halves the canvas work.
+      if (now - lastDraw < 1000 / 30) return
+      lastDraw = now
       const t = now / 1000
       const live = active ? meterTarget(source) : 0
       const target = active

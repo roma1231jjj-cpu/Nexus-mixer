@@ -571,6 +571,8 @@ export function SoundPlayer() {
   useEffect(() => {
     if (!engineBridge.available || !engineRunning) return
     const timer = window.setInterval(() => {
+      // Keep-alive panes stay mounted: skip the IPC while another tab is open.
+      if (useMixer.getState().rackTab !== 'sound') return
       void Promise.all([engineBridge.padLevels(), engineBridge.padActive()]).then(
         ([levelResult, activeResult]) => {
           if (!levelResult.ok && !activeResult.ok) return
