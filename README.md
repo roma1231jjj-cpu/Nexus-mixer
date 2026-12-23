@@ -12,7 +12,7 @@
 [![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square)](https://tauri.app)
 [![Rust](https://img.shields.io/badge/Rust-realtime-b7410e?style=flat-square)](https://www.rust-lang.org)
 
-> **Nexus × АутSquad** · v0.6.3 · Windows 10/11 x64 · интерфейс на русском и английском
+> **Nexus × АутSquad** · v0.6.5 · Windows 10/11 x64 · интерфейс на русском и английском
 
 Три темы в английском интерфейсе:
 
@@ -429,9 +429,9 @@ Nexus-Mixer встаёт между микрофоном, приложениям
 
 | Формат | Файл | Для чего |
 | --- | --- | --- |
-| Установщик | `Nexus-Mixer_0.5.10_x64-setup.exe` | обычная установка |
-| Одиночный portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | запуск без установки |
-| Portable-архив | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
+| Установщик | `Nexus-Mixer_0.6.5_x64-setup.exe` | обычная установка |
+| Одиночный portable | `Nexus-Mixer_0.6.5_x64-portable.exe` | запуск без установки |
+| Portable-архив | `Nexus-Mixer-0.6.5-portable.zip` | portable `.exe` + README |
 
 > **Voice AI — не одним файлом.** Одиночный portable `.exe` не содержит
 > Python-скриптов sidecar: для RVC-войсчейнджера нужен либо установщик,

@@ -38,6 +38,17 @@ if (requestedLang === 'ru' || requestedLang === 'en') {
 
 applyMotion(readMotionPref())
 
+// Pause the drifting orbs whenever the window is hidden or loses focus, so they
+// never composite behind the console while nobody is looking (audit 3.3).
+const syncDriftVisibility = () => {
+  const hidden = document.visibilityState === 'hidden'
+  document.documentElement.dataset.windowHidden = hidden ? 'true' : 'false'
+}
+document.addEventListener('visibilitychange', syncDriftVisibility)
+window.addEventListener('blur', syncDriftVisibility)
+window.addEventListener('focus', syncDriftVisibility)
+syncDriftVisibility()
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

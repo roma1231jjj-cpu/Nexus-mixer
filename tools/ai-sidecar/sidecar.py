@@ -482,6 +482,12 @@ class Session:
         # straight into the live stream. A private adapter keeps a failing
         # offline conversion strictly off the shared sidecar state.
         offline.ensure_runtime()
+        # Загрузка модели в приватный адаптер: клон всегда пустой, _same_model
+        # не должен пропускать загрузку (аудит-6 #1.1).
+        model_cfg = configure.get("model") or engine.model_ref
+        if model_cfg and offline.model is None:
+            offline.load_model(model_cfg)
+        # Копируем остальные поля (pitch, index_rate и т.д.) без перезагрузки.
         offline.model_ref = engine.model_ref
         offline.model = engine.model
         offline.model_rate = engine.model_rate

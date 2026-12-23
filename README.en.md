@@ -395,9 +395,9 @@ and are grouped by version.
 
 | Format | File | Purpose |
 | --- | --- | --- |
-| Installer | `Nexus-Mixer_0.5.10_x64-setup.exe` | regular install |
-| Single portable | `Nexus-Mixer_0.5.10_x64-portable.exe` | run without installing |
-| Portable archive | `Nexus-Mixer-0.5.10-portable.zip` | portable `.exe` + README |
+| Installer | `Nexus-Mixer_0.6.5_x64-setup.exe` | regular install |
+| Single portable | `Nexus-Mixer_0.6.5_x64-portable.exe` | run without installing |
+| Portable archive | `Nexus-Mixer-0.6.5-portable.zip` | portable `.exe` + README |
 
 > **Voice AI is not a single file.** The standalone portable `.exe` does not
 > include the sidecar Python scripts: for the RVC voice changer you need either

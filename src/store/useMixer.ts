@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { t } from '../i18n'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { createDebouncedStorage } from '../lib/debouncedStorage'
 import type {
   AiSettings,
   Bus,
@@ -1091,7 +1092,7 @@ export const useMixer = create<MixerStore>()(
     {
       name: 'nexus-mixer.state',
       version: 3,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => createDebouncedStorage(localStorage)),
       migrate: (persisted) => {
         const state = persisted as { theme?: Theme }
         // Saved 0.3.x builds used `dark` for the matte studio surface. Promote
